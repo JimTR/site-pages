@@ -274,7 +274,7 @@ function home_view_tab_overview($sub_tabs) {
 function home_view_tab_pages_list($sub_tabs) {
 	global $page, $db, $lang, $cache, $mybb, $templates;
 
-	$page->extra_header = '<link rel="stylesheet" href="styles/sitepages.css" />';
+	$page->extra_header = '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
 	$js_templates = array();
 
 	foreach (array('modal', 'modal_button') as $template) {
@@ -371,7 +371,7 @@ var templates = {
 function home_view_tab_blocks_list($sub_tabs) {
 	global $page, $db, $lang, $cache, $mybb, $plugins, $templates;
 
-	$page->extra_header = '<link rel="stylesheet" href="styles/sitepages.css" />';
+	$page->extra_header = '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
 	$js_templates = array();
 	foreach (array('modal', 'modal_button') as $template) {
 		eval('$js_templates[$template] = "'.$templates->get($template, 1, 0).'";');
