@@ -115,9 +115,14 @@ function home_install($data = array(),$current_data = array()) {
 			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
 		}
 		if (!$install) {
-			// Update: compare current_data against new_data
-			// Identify changes to tables, templates, CSS, etc.
-			// return out of the function  or manipulate the data before continuing
+			foreach ($data as $section => $resources) {
+				if (!array_key_exists($section, $current_data)) {
+					home_debug("New section: {$section}");
+				}
+				elseif ($current_data[$section] !== $resources) {
+					home_debug("Modified section: {$section}");
+				}
+			}
 		}
 		home_validate_resources($data, array(
 			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
