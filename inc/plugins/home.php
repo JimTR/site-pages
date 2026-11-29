@@ -27,7 +27,11 @@ ini_set('display_startup_errors', '1');
 if(!defined("IN_MYBB")){die("You Cannot Access This File Directly. Please Make Sure IN_MYBB Is Defined.");}
 $GLOBALS['home_codename'] = basename(__FILE__, '.php');
 $calling_hook = pathinfo($_SERVER['SCRIPT_NAME'], PATHINFO_FILENAME)."_end";
-$plugins->add_hook("admin_config_settings_change_commit", "home_reload");
+if(defined("IN_ADMINCP")){
+	$plugins->add_hook("admin_config_settings_change_commit", "home_reload");
+	$plugins->add_hook("admin_config_plugins_plugin_list","home_update_check");
+	$plugins->add_hook("admin_config_plugins_begin", "home_update");
+}
 $plugins->add_hook("build_friendly_wol_location_end", "home_online_activity");
 $plugins->add_hook($calling_hook, 'home_mangle_nav');
 /*
@@ -42,12 +46,12 @@ function home_info() {
 	global $lang, $home_codename;
 	//$codename = str_replace('.php', '', basename(__FILE__));
 	return array(
-		"name"			=> "{$lang->pages_plugin} ($home_codename)",
+		"name"			=> "{$lang->pages_plugin}",
 		"description"	=> "Build pages around a mybb forum",
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.00c',
+		"version"		=> '1.03',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -63,8 +67,9 @@ function home_info() {
  * @return none
  * 
  */
-function home_install() {
+function home_install($data = array(),$current_data = array()) {
 	global $db, $mybb;
+	$install = false;
 	try {
 		$db_type = $mybb->config['database']['type'];
 		switch ($db_type) {
@@ -86,8 +91,21 @@ function home_install() {
 					"Site Pages: Unsupported database driver: {$db_type}"
 				);
 		}
-		$data = home_load_resources();
+		$install = false;
 
+		if (count($data) == 0 && count($current_data) == 0) {
+			// Fresh installation
+			$data = home_load_resources();
+			$install = true;
+		}
+		elseif (count($data) == 0 || count($current_data) == 0) {
+			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
+		}
+		if (!$install) {
+			// Update: compare current_data against new_data
+			// Identify changes to tables, templates, CSS, etc.
+			// return out of the function  or manipulate the data before continuing
+		}
 		home_validate_resources($data, array(
 			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
 			'templates' => array('name', 'content'),
@@ -324,16 +342,18 @@ function home_install() {
 			array(	'active' => 0),
 			"active='1'"
 		);
+		$plugin_info = home_info();
 		$checksum = hash('sha256', $json);
 		$insert_data = array(
 			'data'     => $db->escape_string($json),
 			'checksum' => $db->escape_string($checksum),
-			'version'  => '',
+			'version'  => $db->escape_string($plugin_info['version']),
 			'dateline' => TIME_NOW,
 			'active'   => 1
 		);
 		$db->insert_query('pages_resources', $insert_data);
-	} catch (Throwable $e) {
+	} 
+	catch (Throwable $e) {
 		flash_message($e->getMessage(), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
@@ -343,7 +363,7 @@ function home_install() {
 
 function home_activate() {
 	global $db;
-
+	
 	try {
 		$data = home_load_resources();
 
@@ -483,19 +503,7 @@ function home_uninstall() {
 		return;
 	}
 	require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
-	// Remove database tables.
-	foreach ($data['tables'] as $table) {
-		if (!empty($table['name']) && $db->table_exists($table['name'])) {
-			$db->drop_table($table['name']);
-		}
-	}
-	// Remove templates.
-	$prefix = 'sitepages_';
-	echo $db->delete_query('templates', "title LIKE '{$prefix}%'");
-
-	// Remove template group.
-	$db->delete_query('templategroups', "prefix='sitepages'");
-
+		
 	// Remove CSS stylesheets.
 	foreach ($data['css'] as $css) {
 
@@ -530,16 +538,25 @@ function home_uninstall() {
 	// Refresh Master Style and child theme stylesheet lists.
 	update_theme_stylesheet_list(1);
 
-	// Remove plugin settings.
-	$db->delete_query('settings', "name LIKE 'home\_%'");
-	$db->delete_query('settinggroups', "name = 'home'");
+	// Remove plugin-owned database tables.
+	home_close_cursors();
+	foreach ($data['tables'] as $table) {
+		if (!empty($table['name']) && $db->table_exists($table['name'])) {
+			$db->drop_table($table['name']);
+		}
+	}
 
-	rebuild_settings();
 	// Remove Site Pages templates.
 	$db->delete_query('templates', "title LIKE 'sitepages_%'");
 
 	// Remove Site Pages template group.
 	$db->delete_query('templategroups', "prefix='sitepages'");
+
+	// Remove plugin settings.
+	$db->delete_query('settings', "name LIKE 'home!_%' ESCAPE '!'");
+
+	// Remove plugin setting group.
+	$db->delete_query('settinggroups', "name='home'");
 
 	$admin_dir = rtrim(MYBB_ADMIN_DIR, '/\\') . DIRECTORY_SEPARATOR;
 	$root_dir = rtrim(MYBB_ROOT, '/\\') . DIRECTORY_SEPARATOR;
@@ -665,10 +682,11 @@ function home_load_resources() {
 		);
 
 		$record = $db->fetch_array($query);
-
+		$db->free_result($query);
 		if ($record) {
 			// Verify the stored data.
 			$checksum = hash('sha256', $record['data']);
+			
 
 			if (!hash_equals($record['checksum'], $checksum)) {
 				throw new RuntimeException(
@@ -707,8 +725,7 @@ function home_load_resources() {
 }
 
 function home_validate_resources($data, $required_sections) {
-	home_debug('Starting validate');
-
+	
 	if (!is_array($data) || empty($data)) {
 		throw new RuntimeException(
 			'Site Pages: Resource data is invalid or empty.'
@@ -836,7 +853,11 @@ function home_mangle_nav() {
 	) {
 		return;
 	}
-
+	if ($is_home) {
+	$navbits[0]['name'] = $home_title;
+	$navbits[0]['url'] = $home_url;
+	return;
+}
 	if (in_array(THIS_SCRIPT, $home_scripts, true)) {
 		unset($tmp_navbits[0]);
 	}
@@ -851,6 +872,78 @@ function home_mangle_nav() {
 		$navbits[] = $navbit;
 	}
 }
+
+function home_update_check() {
+	global $db, $page;
+
+	$current_info = home_info();
+	$current_version = $current_info['version'];
+
+	if (!$db->table_exists('pages_resources')) {
+		return;
+	}
+
+	$query = $db->simple_select(
+		'pages_resources',
+		'version',
+		"active='1'"
+	);
+
+	if ($db->num_rows($query) == 0) {
+		return;
+	}
+
+	$record = $db->fetch_array($query);
+	$working_version = $record['version'];
+
+	if ($working_version !== $current_version) {
+		error_log('Site Pages: version mismatch detected');
+		$page->output_alert(
+			"Site Pages Plugin version differs from the installed resources. <a href='index.php?module=config-plugins&action=update_home'>Click here to update</a>"
+		);
+	}
+}
+
+function home_load_file_resources() {
+	$path = __DIR__ . '/home/install.dta';
+
+	if (!is_file($path) || !is_readable($path)) {
+		throw new RuntimeException(
+			'Site Pages: Data file missing or unreadable.'
+		);
+	}
+
+	$data = include $path;
+
+	if (!is_array($data) || empty($data)) {
+		throw new RuntimeException(
+			'Site Pages: Resource data is invalid or empty.'
+		);
+	}
+
+	return $data;
+}
+function home_update() {
+	global $db, $mybb;
+	if ($mybb->get_input('action') != 'update_home') {
+		return;
+	}
+	try {
+		$current_data = home_load_resources();
+		$new_data = home_load_file_resources();
+
+		home_install($new_data, $current_data);
+	}
+	catch (Throwable $e) {
+		flash_message($e->getMessage(), 'error');
+		admin_redirect('index.php?module=config-plugins');
+		return;
+	}
+
+	flash_message('Site Pages successfully Updated', 'success');
+	admin_redirect('index.php?module=config-plugins');
+}
+
 function home_is_navman_active() {
 	global $cache;
 	$plugins = $cache->read('plugins');
@@ -858,4 +951,13 @@ function home_is_navman_active() {
 		return true;
 	}
 	return false;
+}
+function home_close_cursors (){
+	if ($db instanceof DB_SQLite) {
+		foreach ($db->query_objects as $query) {
+			if ($query instanceof PDOStatement) {
+				$query->closeCursor();
+			}
+		}
+	}
 }
