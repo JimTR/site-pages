@@ -23,6 +23,19 @@
  */
  ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
+define('HOME_MIN_PHP', '8.3.0');
+define('HOME_PHP_SUPPORTED', version_compare(
+	PHP_VERSION,
+	HOME_MIN_PHP,
+	'>='
+));
+
+if (HOME_PHP_SUPPORTED) {
+	define('HOME_DB', $GLOBALS['db']);
+	define('HOME_MYBB', $GLOBALS['mybb']);
+	define('HOME_LANG', $GLOBALS['lang']);
+	define('HOME_CACHE', $GLOBALS['cache']);
+}
 //error_reporting(E_ALL);
 if(!defined("IN_MYBB")){die("You Cannot Access This File Directly. Please Make Sure IN_MYBB Is Defined.");}
 $GLOBALS['home_codename'] = basename(__FILE__, '.php');
@@ -46,7 +59,7 @@ function home_info() {
 	global $lang, $home_codename;
 	//$codename = str_replace('.php', '', basename(__FILE__));
 	return array(
-		"name"			=> "{$lang->pages_plugin}",
+		"name"			=> HOME_LANG->pages_plugin,
 		"description"	=> "Build pages around a mybb forum",
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
@@ -450,19 +463,17 @@ function home_activate() {
 
 
 function home_deactivate() {
-	global $db, $mybb;
-	if (!empty($mybb->input['uninstall'])) {
+	if (!empty(HOME_MYBB->input['uninstall'])) {
 		return;
 	}
-	$db->update_query('settings', array('value' => 1), "name = 'home_disable'");
-	$db->delete_query("settinggroups", "name = 'home'");
+	HOME_DB->update_query('settings', array('value' => 1), "name = 'home_disable'");
+	HOME_DB->delete_query("settinggroups", "name = 'home'");
 	rebuild_settings();
 
 }
 
 function home_is_installed() {
-	global $mybb,$db;
-	return $db->table_exists('pages_blocks');
+		return HOME_DB->table_exists('pages_blocks');
 }
 
 function home_uninstall() {
@@ -953,6 +964,7 @@ function home_is_navman_active() {
 	return false;
 }
 function home_close_cursors (){
+	global $db;
 	if ($db instanceof DB_SQLite) {
 		foreach ($db->query_objects as $query) {
 			if ($query instanceof PDOStatement) {
