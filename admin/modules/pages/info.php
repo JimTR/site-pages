@@ -774,7 +774,7 @@ function home_action_page_form(int $id = 0){
 		$usergroups[$usergroup['gid']] = $usergroup['title'];
 	}
 	//die(print_r($usergroups));
-	$visible = trim((string) $block_data['visible']);
+	$visible = trim((string) $page_data['visible']);
 	if ($visible !== '') {
 		$visible = array_map('intval', explode(',', $visible));
 	} 
