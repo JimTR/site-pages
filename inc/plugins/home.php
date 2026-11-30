@@ -64,7 +64,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.03',
+		"version"		=> '1.04',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -121,8 +121,14 @@ function home_install($data = array(),$current_data = array()) {
 				}
 				elseif ($current_data[$section] !== $resources) {
 					home_debug("Modified section: {$section}");
+					$update_data[$section] = $resources;
+				}
+				else {
+					home_debug("Unchanged section: {$section}");
+					$update_data[$section] = $resources;
 				}
 			}
+			home_debug("Install Data ".print_r($update_data,true)); 
 		}
 		home_validate_resources($data, array(
 			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
