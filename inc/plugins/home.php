@@ -121,7 +121,22 @@ function home_install($data = array(),$current_data = array()) {
 				}
 				elseif ($current_data[$section] !== $resources) {
 					home_debug("Modified section: {$section}");
-					$update_data[$section] = $resources;
+					switch ($section) {
+						case "tables":
+							$update_data[$section] = home_update_tables();
+							break;
+						case "blocks":
+						case "pages";
+						case "layouts":
+							$update_data[$section] = home_update_mater();
+							break;
+						case "settings":
+							$update_data[$section] = home_update_settings();
+							break;	
+						default:
+							$update_data[$section] = $resources;
+							break;
+					}
 				}
 				else {
 					home_debug("Unchanged section: {$section}");
@@ -484,7 +499,9 @@ function home_deactivate() {
 }
 
 function home_is_installed() {
-		return HOME_DB->table_exists('pages_blocks');
+	home_debug(HOME_DB->type);
+	home_debug(HOME_DB->show_fields_from('pages_blocks'));
+	return HOME_DB->table_exists('pages_blocks');
 }
 
 function home_uninstall() {
@@ -983,4 +1000,18 @@ function home_close_cursors (){
 			}
 		}
 	}
+}
+function home_update_tables($section){
+	$db_type = HOME_DB->type;
+	$db_type = rtrim($db_type, 'i');
+
+	foreach ($section as $key => $table){
+		$table_data = $table[$db_type];
+		if (!HOME_DB->table_exists($table['name'])) {
+			continue;
+		}
+		$installed_fields = HOME_DB->show_fields_from($table['name']);
+		// Process table structure.
+	}
+	// no return required
 }
