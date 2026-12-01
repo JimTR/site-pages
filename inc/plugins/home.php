@@ -114,6 +114,15 @@ function home_install($data = array(),$current_data = array()) {
 		elseif (count($data) == 0 || count($current_data) == 0) {
 			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
 		}
+		home_validate_resources($data, array(
+			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
+			'templates' => array('name', 'content'),
+			'css' => array('name', 'content'),
+			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
+			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
+			'layouts' => array('page', 'block', 'zone', 'display_order')
+		));
+
 		if (!$install) {
 			foreach ($data as $section => $resources) {
 				if (!array_key_exists($section, $current_data)) {
@@ -123,15 +132,16 @@ function home_install($data = array(),$current_data = array()) {
 					home_debug("Modified section: {$section}");
 					switch ($section) {
 						case "tables":
-							$update_data[$section] = home_update_tables();
+							home_update_tables($resources);
+							$update_data[$section] = $resources;
 							break;
 						case "blocks":
 						case "pages";
 						case "layouts":
-							$update_data[$section] = home_update_mater();
+							throw new RuntimeException("Site Pages: Sample resource updates are not implemented yet: {$section}");
 							break;
 						case "settings":
-							$update_data[$section] = home_update_settings();
+							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
 							break;	
 						default:
 							$update_data[$section] = $resources;
@@ -145,14 +155,7 @@ function home_install($data = array(),$current_data = array()) {
 			}
 			home_debug("Install Data ".print_r($update_data,true)); 
 		}
-		home_validate_resources($data, array(
-			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
-			'templates' => array('name', 'content'),
-			'css' => array('name', 'content'),
-			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
-			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
-			'layouts' => array('page', 'block', 'zone', 'display_order')
-		));
+
 
 		$json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
@@ -164,7 +167,23 @@ function home_install($data = array(),$current_data = array()) {
 		foreach ($data['tables'] as $table) {
 			if (!$db->table_exists($table['name'])) {
 				// Create the table.
-				$sql = $table[$db_engine];
+				$schema = $table[$db_engine];
+				$definitions = array();
+				$quote = $db_engine === 'mysql' ? '`' : '"';
+
+				foreach ($schema['fields'] as $field => $definition) {
+					$definitions[] = $quote . $field . $quote . ' ' . $definition;
+				}
+				foreach ($schema['keys'] as $key_definition) {
+					$definitions[] = $key_definition;
+				}
+
+				$sql = 'CREATE TABLE ' . $quote . TABLE_PREFIX . $table['name'] . $quote .
+					" (\n" . implode(",\n", $definitions) . "\n)";
+				if ($schema['options'] !== '') {
+					$sql .= ' ' . $schema['options'];
+				}
+				$sql .= ';';
 				$db->write_query($sql);
 				// Create any additional indexes.
 				if (isset($table['indexes'][$db_engine])) {
@@ -500,7 +519,9 @@ function home_deactivate() {
 
 function home_is_installed() {
 	home_debug(HOME_DB->type);
-	home_debug(HOME_DB->show_fields_from('pages_blocks'));
+	if (HOME_DB->table_exists('pages_blocks')) {
+		home_debug(HOME_DB->show_fields_from('pages_blocks'));
+	}
 	return HOME_DB->table_exists('pages_blocks');
 }
 
@@ -794,6 +815,37 @@ function home_validate_resources($data, $required_sections) {
 					throw new RuntimeException(
 						"Site Pages: Missing field '{$field}' in {$section}: {$key}"
 					);
+				}
+
+				if ($section === 'tables' && in_array($field, array('mysql', 'pgsql', 'sqlite'), true)) {
+					$schema = $resource[$field];
+
+					if (!is_array($schema) ||
+						!isset($schema['fields'], $schema['keys'], $schema['options']) ||
+						!is_array($schema['fields']) || empty($schema['fields']) ||
+						!is_array($schema['keys']) || !is_string($schema['options'])) {
+						throw new RuntimeException(
+							"Site Pages: Invalid schema for table {$key} ({$field})"
+						);
+					}
+
+					foreach ($schema['fields'] as $column => $definition) {
+						if (!is_string($column) || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $column) ||
+							!is_string($definition) || trim($definition) === '') {
+							throw new RuntimeException(
+								"Site Pages: Invalid column definition for table {$key} ({$field})"
+							);
+						}
+					}
+
+					foreach ($schema['keys'] as $definition) {
+						if (!is_string($definition) || trim($definition) === '') {
+							throw new RuntimeException(
+								"Site Pages: Invalid key definition for table {$key} ({$field})"
+							);
+						}
+					}
+					continue;
 				}
 
 				if (!is_string($resource[$field]) &&
