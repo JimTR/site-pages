@@ -132,7 +132,7 @@ function home_install($data = array(),$current_data = array()) {
 					home_debug("Modified section: {$section}");
 					switch ($section) {
 						case "tables":
-							home_update_tables($resources);
+							home_update_tables($resources,$current_data[$section]);
 							$update_data[$section] = $resources;
 							break;
 						case "blocks":
@@ -153,7 +153,7 @@ function home_install($data = array(),$current_data = array()) {
 					$update_data[$section] = $resources;
 				}
 			}
-			home_debug("Install Data ".print_r($update_data,true)); 
+			//home_debug("Install Data ".print_r($update_data,true)); 
 		}
 
 
@@ -518,10 +518,6 @@ function home_deactivate() {
 }
 
 function home_is_installed() {
-	home_debug(HOME_DB->type);
-	if (HOME_DB->table_exists('pages_blocks')) {
-		home_debug(HOME_DB->show_fields_from('pages_blocks'));
-	}
 	return HOME_DB->table_exists('pages_blocks');
 }
 
@@ -1053,17 +1049,48 @@ function home_close_cursors (){
 		}
 	}
 }
-function home_update_tables($section){
-	$db_type = HOME_DB->type;
-	$db_type = rtrim($db_type, 'i');
+function home_update_tables($section, $current_section){
+	$db_type = rtrim(HOME_DB->type, "i");
 
 	foreach ($section as $key => $table){
-		$table_data = $table[$db_type];
-		if (!HOME_DB->table_exists($table['name'])) {
+		if (!HOME_DB->table_exists($table['name'])){
 			continue;
 		}
-		$installed_fields = HOME_DB->show_fields_from($table['name']);
+
+		$table_data = $table[$db_type];
+		$current_data = $current_section[$key][$db_type];
+
+		if ($table_data === $current_data){
+			continue;
+		}
+			
+		$diff = array_diff_assoc(
+			$current_data['fields'],
+			$table_data['fields']
+		);
 		// Process table structure.
+		foreach ($diff as $field => $definition){
+			if (!HOME_DB->field_exists($field, $table['name'])){
+				HOME_DB->add_column(
+					$table['name'],
+					$field,
+					$definition
+				);
+
+				home_debug("Added column {$field} to {$table['name']}");
+			}
+			else {
+			home_debug("Modified column: {$table['name']}.{$field}");
+			}
+		}
+		$diff = array_diff_assoc(
+			$table_data['fields'],
+			$current_data['fields']
+		);
+		
+		foreach ($diff as $field => $definition){
+			// ready for delete
+		}
 	}
 	// no return required
 }
