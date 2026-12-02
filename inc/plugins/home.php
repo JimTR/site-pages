@@ -1051,7 +1051,8 @@ function home_close_cursors (){
 }
 function home_update_tables($section, $current_section){
 	$db_type = rtrim(HOME_DB->type, "i");
-
+	$changes = array();
+	
 	foreach ($section as $key => $table){
 		if (!HOME_DB->table_exists($table['name'])){
 			continue;
@@ -1094,16 +1095,6 @@ function home_update_tables($section, $current_section){
 			'added_indexes' => $added_indexes,
 			'removed_indexes' => $removed_indexes
 		);
-		/*foreach ($added as $field => $definition){
-			if (!HOME_DB->field_exists($field, $table['name'])){
-				HOME_DB->add_column(
-					$table['name'],
-					$field,
-					$definition
-				);
-				home_debug("Added column {$field} to {$table['name']}");
-			}
-		}*/
 	}
 	home_apply_table_changes($changes);
 	home_debug(array(
