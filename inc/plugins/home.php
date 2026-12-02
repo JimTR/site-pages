@@ -64,7 +64,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.06',
+		"version"		=> '1.06.0',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -1096,12 +1096,8 @@ function home_update_tables($section, $current_section){
 			'removed_indexes' => $removed_indexes
 		);
 	}
+	home_debug($changes);
 	home_apply_table_changes($changes);
-	home_debug(array(
-		'table' => $table['name'],
-		'added_indexes' => $added_indexes,
-		'removed_indexes' => $removed_indexes
-	));
 	// no return required
 }
 
@@ -1119,6 +1115,24 @@ function home_apply_table_changes($changes){
 
 	// Apply supported changes.
 	foreach ($changes as $table => $change){
+
+		// 1. Remove obsolete indexes.
+		foreach ($change['removed_indexes'] as $index_sql){
+			// Remove index.
+		
+		}
+
+		// 2. Remove columns.
+		foreach ($change['removed'] as $field => $definition){
+			// Remove column.
+		}
+
+		// 3. Modify existing columns.
+		foreach ($change['modified'] as $field => $definition){
+			// Modify column.
+		}
+
+		// 4. Add new columns.
 		foreach ($change['added'] as $field => $definition){
 			if (!HOME_DB->field_exists($field, $table)){
 				HOME_DB->add_column($table, $field, $definition);
@@ -1126,8 +1140,20 @@ function home_apply_table_changes($changes){
 			}
 		}
 
+		// 5. Create new indexes.
 		foreach ($change['added_indexes'] as $index_sql){
-			// Index creation to be implemented.
+			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
+				throw new RuntimeException(
+					"Invalid index definition: {$index_sql}"
+				);
+			}
+
+			$index = $matches[1];
+
+			if (!HOME_DB->index_exists($table, $index)){
+				HOME_DB->write_query($index_sql);
+				home_debug("Added index {$index} to {$table}");
+			}
 		}
 	}
 }
