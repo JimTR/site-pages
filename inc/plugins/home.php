@@ -1087,8 +1087,14 @@ function home_update_tables($section, $current_section){
 		
 		$added_indexes = array_diff($new_indexes, $current_indexes);
 		$removed_indexes = array_diff($current_indexes, $new_indexes);	
-		
-		foreach ($added as $field => $definition){
+		$changes[$table['name']] = array(
+			'added' => $added,
+			'removed' => $removed,
+			'modified' => $modified,
+			'added_indexes' => $added_indexes,
+			'removed_indexes' => $removed_indexes
+		);
+		/*foreach ($added as $field => $definition){
 			if (!HOME_DB->field_exists($field, $table['name'])){
 				HOME_DB->add_column(
 					$table['name'],
@@ -1097,12 +1103,40 @@ function home_update_tables($section, $current_section){
 				);
 				home_debug("Added column {$field} to {$table['name']}");
 			}
-		}
+		}*/
 	}
+	home_apply_table_changes($changes);
 	home_debug(array(
 		'table' => $table['name'],
 		'added_indexes' => $added_indexes,
 		'removed_indexes' => $removed_indexes
 	));
 	// no return required
+}
+
+function home_apply_table_changes($changes){
+	// Validate all changes before modifying any tables.
+	foreach ($changes as $table => $change){
+		if (!empty($change['modified']) ||
+			!empty($change['removed']) ||
+			!empty($change['removed_indexes'])){
+			throw new RuntimeException(
+				"Unsupported schema changes to {$table}"
+			);
+		}
+	}
+
+	// Apply supported changes.
+	foreach ($changes as $table => $change){
+		foreach ($change['added'] as $field => $definition){
+			if (!HOME_DB->field_exists($field, $table)){
+				HOME_DB->add_column($table, $field, $definition);
+				home_debug("Added column {$field} to {$table}");
+			}
+		}
+
+		foreach ($change['added_indexes'] as $index_sql){
+			// Index creation to be implemented.
+		}
+	}
 }
