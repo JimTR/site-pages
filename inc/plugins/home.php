@@ -64,7 +64,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.04',
+		"version"		=> '1.06',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -1059,10 +1059,14 @@ function home_update_tables($section, $current_section){
 
 		$table_data = $table[$db_type];
 		$current_data = $current_section[$key][$db_type];
-
-		if ($table_data === $current_data){
+		$new_indexes = $table['indexes'][$db_type] ?? array();
+		$current_indexes = $current_section[$key]['indexes'][$db_type] ?? array();
+		
+		if ($table_data === $current_data &&
+			$new_indexes === $current_indexes){
 			continue;
 		}
+		home_debug("Modified table: {$table['name']}");
 		$added = array_diff_key(
 			$table_data['fields'],
 			$current_data['fields']
@@ -1081,8 +1085,6 @@ function home_update_tables($section, $current_section){
 			$current_data['fields']
 		);
 		
-		$new_indexes = $table['indexes'][$db_type] ?? array();
-		$current_indexes = $current_section[$key]['indexes'][$db_type] ?? array();
 		$added_indexes = array_diff($new_indexes, $current_indexes);
 		$removed_indexes = array_diff($current_indexes, $new_indexes);	
 		
@@ -1097,5 +1099,10 @@ function home_update_tables($section, $current_section){
 			}
 		}
 	}
+	home_debug(array(
+		'table' => $table['name'],
+		'added_indexes' => $added_indexes,
+		'removed_indexes' => $removed_indexes
+	));
 	// no return required
 }
