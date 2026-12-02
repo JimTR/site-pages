@@ -123,10 +123,12 @@ $data['tables']['resources']['mysql'] = array(
 		'active' => 'TINYINT(1) NOT NULL DEFAULT 0'
 	),
 	'keys' => array(
-		'PRIMARY KEY (`id`)',
-		'KEY `active` (`active`)'
+		'PRIMARY KEY (`id`)'
 	),
 	'options' => 'ENGINE=InnoDB'
+);
+$data['tables']['resources']['indexes']['mysql'] = array(
+	"CREATE INDEX active ON ".TABLE_PREFIX."pages_resources (active)"
 );
 
 // PostgreSQL
@@ -178,14 +180,15 @@ $data['tables']['layout']['mysql'] = array(
 	),
 	'keys' => array(
 		'PRIMARY KEY (`id`)',
-		'KEY `page_id` (`page_id`)',
-		'KEY `block_id` (`block_id`)',
-		'KEY `page_zone_order` (`page_id`, `zone`, `display_order`)',
 		'UNIQUE KEY `page_block_zone` (`page_id`, `block_id`, `zone`)'
 	),
 	'options' => 'ENGINE=InnoDB'
 );
-
+$data['tables']['layout']['indexes']['mysql'] = array(
+	"CREATE INDEX page_id ON ".TABLE_PREFIX."pages_layout (page_id)",
+	"CREATE INDEX block_id ON ".TABLE_PREFIX."pages_layout (block_id)",
+	"CREATE INDEX page_zone_order ON ".TABLE_PREFIX."pages_layout (page_id, zone, display_order)"
+);
 // PostgreSQL
 $data['tables']['layout']['pgsql'] = array(
 	'fields' => array(

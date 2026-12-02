@@ -1063,33 +1063,38 @@ function home_update_tables($section, $current_section){
 		if ($table_data === $current_data){
 			continue;
 		}
-			
-		$diff = array_diff_assoc(
+		$added = array_diff_key(
+			$table_data['fields'],
+			$current_data['fields']
+		);
+
+		$removed = array_diff_key(
 			$current_data['fields'],
 			$table_data['fields']
 		);
-		// Process table structure.
-		foreach ($diff as $field => $definition){
+
+		$modified = array_diff_assoc(
+			array_intersect_key(
+				$table_data['fields'],
+				$current_data['fields']
+			),
+			$current_data['fields']
+		);
+		
+		$new_indexes = $table['indexes'][$db_type] ?? array();
+		$current_indexes = $current_section[$key]['indexes'][$db_type] ?? array();
+		$added_indexes = array_diff($new_indexes, $current_indexes);
+		$removed_indexes = array_diff($current_indexes, $new_indexes);	
+		
+		foreach ($added as $field => $definition){
 			if (!HOME_DB->field_exists($field, $table['name'])){
 				HOME_DB->add_column(
 					$table['name'],
 					$field,
 					$definition
 				);
-
 				home_debug("Added column {$field} to {$table['name']}");
 			}
-			else {
-			home_debug("Modified column: {$table['name']}.{$field}");
-			}
-		}
-		$diff = array_diff_assoc(
-			$table_data['fields'],
-			$current_data['fields']
-		);
-		
-		foreach ($diff as $field => $definition){
-			// ready for delete
 		}
 	}
 	// no return required
