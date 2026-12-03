@@ -1119,17 +1119,36 @@ function home_apply_table_changes($changes){
 		// 1. Remove obsolete indexes.
 		foreach ($change['removed_indexes'] as $index_sql){
 			// Remove index.
+			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
+				throw new RuntimeException(
+					"Invalid index definition: {$index_sql}"
+				);
+			}
+
+			$index = $matches[1];
+			if (HOME_DB->index_exists($table, $index)){
+				HOME_DB->drop_index($table,$index);
+				home_debug("Removed index {$index} from {$table}");
+			}
 		
 		}
 
 		// 2. Remove columns.
 		foreach ($change['removed'] as $field => $definition){
 			// Remove column.
+			if (HOME_DB->field_exists($field, $table)){
+				HOME_DB->drop_columm($table,$field);
+				home_debug("Removed column {$field} from {$table}");
+			}
 		}
 
 		// 3. Modify existing columns.
 		foreach ($change['modified'] as $field => $definition){
 			// Modify column.
+			if (HOME_DB->field_exists($field, $table)){
+				HOME_DB->modify_column($table, $field, $definition);
+				home_debug("Modified column {$field} in {$table}");
+			}
 		}
 
 		// 4. Add new columns.
