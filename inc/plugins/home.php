@@ -1096,7 +1096,7 @@ function home_update_tables($section, $current_section){
 			'removed_indexes' => $removed_indexes
 		);
 	}
-	home_debug($changes);
+	//home_debug($changes);
 	home_apply_table_changes($changes);
 	// no return required
 }
@@ -1104,13 +1104,13 @@ function home_update_tables($section, $current_section){
 function home_apply_table_changes($changes){
 	// Validate all changes before modifying any tables.
 	foreach ($changes as $table => $change){
-		if (!empty($change['modified']) ||
+		/*if (!empty($change['modified']) ||
 			!empty($change['removed']) ||
 			!empty($change['removed_indexes'])){
 			throw new RuntimeException(
 				"Unsupported schema changes to {$table}"
 			);
-		}
+		}*/
 	}
 
 	// Apply supported changes.
@@ -1126,53 +1126,163 @@ function home_apply_table_changes($changes){
 			}
 
 			$index = $matches[1];
-			if (HOME_DB->index_exists($table, $index)){
-				HOME_DB->drop_index($table,$index);
+			
+			if (home_index_exists($table, $index)){
+				switch (HOME_DB->type){
+					case "pgsql":
+					case "sqlite":
+						HOME_DB->write_query("DROP INDEX {$index}");
+						break;
+
+					default:
+						HOME_DB->drop_index($table, $index);
+						break;
+				}
+
+				if (home_index_exists($table, $index)){
+					throw new RuntimeException(
+						"Failed to remove index {$index} from {$table}"
+					);
+				}
+
 				home_debug("Removed index {$index} from {$table}");
 			}
+		}
+	}
+
+	// 2. Remove columns.
+	foreach ($change['removed'] as $field => $definition){
+		// Remove column.
+		if (HOME_DB->field_exists($field, $table)){
+			switch (HOME_DB->type){
+				case "sqlite":
+					home_close_cursors();
+					$query = HOME_DB->db->query(
+						"ALTER TABLE ".TABLE_PREFIX."{$table} DROP COLUMN {$field}"
+					);
+					$query->closeCursor();
+					break;
+
+				default:
+					HOME_DB->drop_column($table, $field);
+					break;
+			}
+			home_debug("Removed column {$field} from {$table}");
+		}
+	}
+
+	// 3. Modify existing columns.
+	if (!empty($change['modified'])){
+		switch (HOME_DB->type){
+			case "sqlite":
+				home_sqlite_rebuild_table($table, $change);
+				break;
+
+			case "pgsql":
+				foreach ($change['modified'] as $field => $definition){
+					home_pgsql_modify_column($table, $field, $definition);
+				}
+				break;
+
+			default:
+				foreach ($change['modified'] as $field => $definition){
+					if (HOME_DB->field_exists($field, $table)){
+						HOME_DB->modify_column($table, $field, $definition);
+					}
+				}
+				break;
+		}
+	}
 		
+		
+
+	// 4. Add new columns.
+	foreach ($change['added'] as $field => $definition){
+		if (!HOME_DB->field_exists($field, $table)){
+			HOME_DB->add_column($table, $field, $definition);
+			home_debug("Added column {$field} to {$table}");
+		}
+	}
+
+	// 5. Create new indexes.
+	foreach ($change['added_indexes'] as $index_sql){
+		if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
+			throw new RuntimeException(
+				"Invalid index definition: {$index_sql}"
+			);
 		}
 
-		// 2. Remove columns.
-		foreach ($change['removed'] as $field => $definition){
-			// Remove column.
-			if (HOME_DB->field_exists($field, $table)){
-				HOME_DB->drop_columm($table,$field);
-				home_debug("Removed column {$field} from {$table}");
-			}
+		$index = $matches[1];
+
+		if (!home_index_exists($table, $index)){
+			HOME_DB->write_query($index_sql);
+			home_debug("Added index {$index} to {$table}");
 		}
+	}
+}
 
-		// 3. Modify existing columns.
-		foreach ($change['modified'] as $field => $definition){
-			// Modify column.
-			if (HOME_DB->field_exists($field, $table)){
-				HOME_DB->modify_column($table, $field, $definition);
-				home_debug("Modified column {$field} in {$table}");
-			}
-		}
+function home_index_exists($table, $index){
+	$table_sql = HOME_DB->escape_string(TABLE_PREFIX.$table);
+	$index_sql = HOME_DB->escape_string($index);
 
-		// 4. Add new columns.
-		foreach ($change['added'] as $field => $definition){
-			if (!HOME_DB->field_exists($field, $table)){
-				HOME_DB->add_column($table, $field, $definition);
-				home_debug("Added column {$field} to {$table}");
-			}
-		}
+	switch (HOME_DB->type){
+		case "pgsql":
+			$query = HOME_DB->write_query(
+				"SELECT indexname FROM pg_indexes
+				WHERE schemaname = current_schema()
+				AND tablename = '{$table_sql}'
+				AND indexname = '{$index_sql}'"
+			);
 
-		// 5. Create new indexes.
-		foreach ($change['added_indexes'] as $index_sql){
-			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
-				throw new RuntimeException(
-					"Invalid index definition: {$index_sql}"
-				);
-			}
+			return HOME_DB->num_rows($query) > 0;
 
-			$index = $matches[1];
+		case "sqlite":
+			home_close_cursors();
+			$query = HOME_DB->write_query(
+				"SELECT name FROM sqlite_master
+				WHERE type = 'index'
+				AND tbl_name = '{$table_sql}'
+				AND name = '{$index_sql}'"
+			);
 
-			if (!HOME_DB->index_exists($table, $index)){
-				HOME_DB->write_query($index_sql);
-				home_debug("Added index {$index} to {$table}");
-			}
-		}
+			$exists = (bool)HOME_DB->fetch_field($query, 'name');
+			$query->closeCursor();
+
+			return $exists;
+
+		default:
+			return HOME_DB->index_exists($table, $index);
+	}
+
+}
+function home_pgsql_modify_column($table, $field, $definition){
+	// PostgreSQL modify column.
+	if (!HOME_DB->field_exists($field, $table)){
+		throw new RuntimeException(
+			"Column {$field} does not exist in {$table}"
+		);
+	}
+	$default = false;
+
+	if (preg_match('/\bDEFAULT\s+(.+)$/i', $definition, $matches)){
+		$default = trim($matches[1]);
+		$definition = trim(preg_replace('/\bDEFAULT\s+(.+)$/i', '', $definition));
+	}
+	$not_null = preg_match('/\bNOT NULL\b/i', $definition)
+		? 'set'
+		: 'drop';
+
+	$type = trim(preg_replace('/\bNOT NULL\b/i', '', $definition));
+
+	if (!HOME_DB->modify_column(
+		$table,
+		$field,
+		$type,
+		$not_null,
+		$default
+	)){
+		throw new RuntimeException(
+			"Failed to modify column {$field} in {$table}"
+		);
 	}
 }
