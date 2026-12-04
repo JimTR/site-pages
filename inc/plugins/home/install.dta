@@ -199,7 +199,7 @@ $data['tables']['layout']['pgsql'] = array(
 		'display_order' => 'INTEGER NOT NULL DEFAULT 0'
 	),
 	'keys' => array(
-		'CONSTRAINT pages_layout_page_block_zone UNIQUE (page_id, block_id, zone)'
+		'CONSTRAINT '.TABLE_PREFIX.'pages_layout_page_block_zone UNIQUE (page_id, block_id, zone)'
 	),
 	'options' => ''
 );
