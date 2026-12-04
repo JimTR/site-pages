@@ -64,7 +64,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.06.0',
+		"version"		=> '1.06.1',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
