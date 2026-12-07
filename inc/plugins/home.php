@@ -1135,8 +1135,12 @@ function home_apply_table_changes($changes){
 			
 			if (home_index_exists($table, $index)){
 				switch (HOME_DB->type){
-					case "pgsql":
 					case "sqlite":
+						home_close_cursors();
+						HOME_DB->write_query("DROP INDEX {$index}");
+						break;
+
+					case "pgsql":
 						HOME_DB->write_query("DROP INDEX {$index}");
 						break;
 
@@ -1154,72 +1158,72 @@ function home_apply_table_changes($changes){
 				home_debug("Removed index {$index} from {$table}");
 			}
 		}
-	}
 
-	// 2. Remove columns.
-	foreach ($change['removed'] as $field => $definition){
-		// Remove column.
-		if (HOME_DB->field_exists($field, $table)){
+		// 2. Remove columns.
+		foreach ($change['removed'] as $field => $definition){
+			// Remove column.
+			if (HOME_DB->field_exists($field, $table)){
+				switch (HOME_DB->type){
+					case "sqlite":
+						home_close_cursors();
+						$query = HOME_DB->db->query(
+							"ALTER TABLE ".TABLE_PREFIX."{$table} DROP COLUMN {$field}"
+						);
+						$query->closeCursor();
+						break;
+
+					default:
+						HOME_DB->drop_column($table, $field);
+						break;
+				}
+				home_debug("Removed column {$field} from {$table}");
+			}
+		}
+
+		// 3. Modify existing columns.
+		if (!empty($change['modified'])){
 			switch (HOME_DB->type){
-				case "sqlite":
-					home_close_cursors();
-					$query = HOME_DB->db->query(
-						"ALTER TABLE ".TABLE_PREFIX."{$table} DROP COLUMN {$field}"
-					);
-					$query->closeCursor();
+
+				case "pgsql":
+					foreach ($change['modified'] as $field => $definition){
+						home_pgsql_modify_column($table, $field, $definition);
+					}
 					break;
 
 				default:
-					HOME_DB->drop_column($table, $field);
+					foreach ($change['modified'] as $field => $definition){
+						if (HOME_DB->field_exists($field, $table)){
+							HOME_DB->modify_column($table, $field, $definition);
+						}
+					}
 					break;
 			}
-			home_debug("Removed column {$field} from {$table}");
-		}
-	}
-
-	// 3. Modify existing columns.
-	if (!empty($change['modified'])){
-		switch (HOME_DB->type){
-			
-			case "pgsql":
-				foreach ($change['modified'] as $field => $definition){
-					home_pgsql_modify_column($table, $field, $definition);
-				}
-				break;
-
-			default:
-				foreach ($change['modified'] as $field => $definition){
-					if (HOME_DB->field_exists($field, $table)){
-						HOME_DB->modify_column($table, $field, $definition);
-					}
-				}
-				break;
-		}
-	}
-		
-		
-
-	// 4. Add new columns.
-	foreach ($change['added'] as $field => $definition){
-		if (!HOME_DB->field_exists($field, $table)){
-			HOME_DB->add_column($table, $field, $definition);
-			home_debug("Added column {$field} to {$table}");
-		}
-	}
-
-	// 5. Create new indexes.
-	foreach ($change['added_indexes'] as $index_sql){
-		if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
-			throw new RuntimeException(
-				"Invalid index definition: {$index_sql}"
-			);
 		}
 
-		$index = $matches[1];
 
-		if (!home_index_exists($table, $index)){
-			HOME_DB->write_query($index_sql);
-			home_debug("Added index {$index} to {$table}");
+
+		// 4. Add new columns.
+		foreach ($change['added'] as $field => $definition){
+			if (!HOME_DB->field_exists($field, $table)){
+				HOME_DB->add_column($table, $field, $definition);
+				home_debug("Added column {$field} to {$table}");
+			}
+		}
+
+		// 5. Create new indexes.
+		foreach ($change['added_indexes'] as $index_sql){
+			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
+				throw new RuntimeException(
+					"Invalid index definition: {$index_sql}"
+				);
+			}
+
+			$index = $matches[1];
+
+			if (!home_index_exists($table, $index)){
+				HOME_DB->write_query($index_sql);
+				home_debug("Added index {$index} to {$table}");
+			}
 		}
 	}
 }
@@ -1314,7 +1318,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 	$transaction = false;
 
 	try {
-		if (HOME_DB->table_exists($replacement_table)){
+		if (HOME_DB->table_exists($table.'_rebuild')){
 			throw new RuntimeException(
 				"Replacement table {$replacement_table} already exists"
 			);
