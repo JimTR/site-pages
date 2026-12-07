@@ -1093,7 +1093,9 @@ function home_update_tables($section, $current_section){
 			'removed' => $removed,
 			'modified' => $modified,
 			'added_indexes' => $added_indexes,
-			'removed_indexes' => $removed_indexes
+			'removed_indexes' => $removed_indexes,
+			'table_data' => $table_data,
+			'indexes' => $new_indexes
 		);
 	}
 	//home_debug($changes);
@@ -1115,6 +1117,10 @@ function home_apply_table_changes($changes){
 
 	// Apply supported changes.
 	foreach ($changes as $table => $change){
+		if (HOME_DB->type === 'sqlite' && !empty($change['modified'])){
+			home_sqlite_rebuild_table($table, $change);
+			continue;
+		}
 
 		// 1. Remove obsolete indexes.
 		foreach ($change['removed_indexes'] as $index_sql){
@@ -1174,10 +1180,7 @@ function home_apply_table_changes($changes){
 	// 3. Modify existing columns.
 	if (!empty($change['modified'])){
 		switch (HOME_DB->type){
-			case "sqlite":
-				home_sqlite_rebuild_table($table, $change);
-				break;
-
+			
 			case "pgsql":
 				foreach ($change['modified'] as $field => $definition){
 					home_pgsql_modify_column($table, $field, $definition);
@@ -1284,5 +1287,178 @@ function home_pgsql_modify_column($table, $field, $definition){
 		throw new RuntimeException(
 			"Failed to modify column {$field} in {$table}"
 		);
+	}
+}
+
+function home_sqlite_rebuild_table($table, $change){
+	// Reconstruct an existing SQLite table.
+	static $calls = 0;
+	$calls++;
+
+home_debug("SQLite rebuild called {$calls} times for {$table}");
+	$indexes = $change['indexes'];
+	$schema = $change['table_data'];
+	$definitions = array();
+	$quote =  '"';
+	foreach ($schema['fields'] as $field => $definition) {
+		$definitions[] = $quote . $field . $quote . ' ' . $definition;
+	}
+	foreach ($schema['keys'] as $key_definition) {
+		$definitions[] = $key_definition;
+	}
+	$original_table = TABLE_PREFIX.$table;
+	$replacement_table = $original_table.'_rebuild';
+
+	home_close_cursors();
+
+	$transaction = false;
+
+	try {
+		if (HOME_DB->table_exists($replacement_table)){
+			throw new RuntimeException(
+				"Replacement table {$replacement_table} already exists"
+			);
+		}
+		home_debug("Creating replacement table: {$replacement_table}");
+		HOME_DB->db->query("BEGIN IMMEDIATE")->closeCursor();
+		$transaction = true;
+		$sql = 'CREATE TABLE ' . $quote . $replacement_table . $quote .
+			" (\n" . implode(",\n", $definitions) . "\n)";
+		if ($schema['options'] !== '') {
+			$sql .= ' ' . $schema['options'];
+		}
+		$sql .= ';';
+		// Create replacement table.
+		HOME_DB->db->query($sql)->closeCursor();
+		home_debug("Replacement table successfully created");
+		
+		
+		// Copy existing data.
+		$original_fields = array();
+		$sql = 'PRAGMA table_info("'.$original_table.'")';
+		$query = HOME_DB->db->query($sql);
+
+		while ($result = HOME_DB->fetch_array($query)){
+			$original_fields[] = $result['name'];
+		}
+
+		$query->closeCursor();
+		$new_fields = array_keys($schema['fields']);
+
+		$common_fields = array_intersect(
+			$new_fields,
+			$original_fields
+		);
+		$copy_fields = array();
+
+		foreach ($common_fields as $field){
+			$copy_fields[] = $quote.$field.$quote;
+		}
+
+		$field_list = implode(', ', $copy_fields);
+
+		$sql = 'INSERT INTO '.$quote.$replacement_table.$quote.
+			' ('.$field_list.') SELECT '.$field_list.
+	'		 FROM '.$quote.$original_table.$quote;
+		$query = HOME_DB->db->query($sql);
+		$copied_rows = $query->rowCount();
+		$query->closeCursor();
+		
+		$sql = 'SELECT COUNT(*) FROM '.$quote.$original_table.$quote;
+		$query = HOME_DB->db->query($sql);
+		$original_count = (int)$query->fetchColumn();
+		$query->closeCursor();
+
+		$sql = 'SELECT COUNT(*) FROM '.$quote.$replacement_table.$quote;
+		$query = HOME_DB->db->query($sql);
+		$replacement_count = (int)$query->fetchColumn();
+		$query->closeCursor();
+
+		if ($original_count !== $replacement_count){
+			throw new RuntimeException(
+				"Record count mismatch whilst rebuilding {$table}"
+			);
+		}
+
+		home_debug("Verified {$replacement_count} records in {$replacement_table}");
+		//throw new RuntimeException("Record count verification passed");
+		
+		// Drop the original table.
+		$sql = "SELECT seq FROM sqlite_sequence
+			WHERE name = '{$original_table}'";
+		$query = HOME_DB->db->query($sql);
+		$original_sequence = $query->fetchColumn();
+		$query->closeCursor();
+		$sql = 'DROP TABLE '.$quote.$original_table.$quote;
+		HOME_DB->db->query($sql)->closeCursor();
+		home_debug("Dropped original table: {$original_table}");
+// Rename the replacement table.
+		$sql = 'ALTER TABLE '.$quote.$replacement_table.$quote.
+		' RENAME TO '.$quote.$original_table.$quote;
+
+		HOME_DB->db->query($sql)->closeCursor();
+		// Restore the original AUTOINCREMENT sequence.
+if ($original_sequence !== false){
+	$original_sequence = (int)$original_sequence;
+
+	$sql = "SELECT seq FROM sqlite_sequence
+		WHERE name = '{$original_table}'";
+
+	$query = HOME_DB->db->query($sql);
+	$current_sequence = $query->fetchColumn();
+	$query->closeCursor();
+
+	if ($current_sequence === false){
+		$sql = "INSERT INTO sqlite_sequence (name, seq)
+			VALUES ('{$original_table}', {$original_sequence})";
+	} else {
+		$sql = "UPDATE sqlite_sequence
+			SET seq = MAX(seq, {$original_sequence})
+			WHERE name = '{$original_table}'";
+	}
+
+	HOME_DB->db->query($sql)->closeCursor();
+}
+		home_debug("Renamed replacement table to {$original_table}");
+		home_debug(print_r($indexes, true));
+		foreach ($indexes as $index_sql){
+			HOME_DB->db->query($index_sql)->closeCursor();
+			home_debug("Created index: {$index_sql}");
+		}
+		// Verify the restored AUTOINCREMENT sequence.
+	if ($original_sequence !== false){
+		$sql = "SELECT seq FROM sqlite_sequence
+			WHERE name = '{$original_table}'";
+
+		$query = HOME_DB->db->query($sql);
+		$restored_sequence = $query->fetchColumn();
+		$query->closeCursor();
+
+		if ($restored_sequence === false ||	(int)$restored_sequence < (int)$original_sequence){
+			throw new RuntimeException(
+				"Failed to preserve AUTOINCREMENT sequence for {$table}"
+			);
+		}
+
+		home_debug("Verified AUTOINCREMENT sequence: {$restored_sequence}");
+	}
+		// Rename replacement table.
+
+		// Restore indexes and dependent schema objects.
+
+		// Verify result.
+
+		HOME_DB->db->query("COMMIT")->closeCursor();
+		$transaction = false;
+
+	} catch (Throwable $e){
+		home_debug("SQLite rebuild exception: ".$e->getMessage());
+		if ($transaction){
+			home_debug("Rolling back SQLite transaction");
+			HOME_DB->db->query("ROLLBACK")->closeCursor();
+			home_debug("SQLite rollback completed");
+		}
+
+		throw $e;
 	}
 }
