@@ -132,6 +132,7 @@ function home_install($data = array(),$current_data = array()) {
 					home_debug("Modified section: {$section}");
 					switch ($section) {
 						case "tables":
+							//if(!home_update_tables($resources,$current_data[$section])){exit;}
 							home_update_tables($resources,$current_data[$section]);
 							$update_data[$section] = $resources;
 							break;
@@ -1062,7 +1063,10 @@ function home_update_tables($section, $current_section){
 		$current_data = $current_section[$key][$db_type];
 		$new_indexes = $table['indexes'][$db_type] ?? array();
 		$current_indexes = $current_section[$key]['indexes'][$db_type] ?? array();
-		
+		$new_keys = $table_data['keys'];
+		$current_keys = $current_data['keys'];
+		$new_options = $table_data['options'];
+		$current_options = $current_data['options'];
 		if ($table_data === $current_data &&
 			$new_indexes === $current_indexes){
 			continue;
@@ -1087,18 +1091,25 @@ function home_update_tables($section, $current_section){
 		);
 		
 		$added_indexes = array_diff($new_indexes, $current_indexes);
-		$removed_indexes = array_diff($current_indexes, $new_indexes);	
+		$removed_indexes = array_diff($current_indexes, $new_indexes);
+		$added_keys = array_diff($new_keys, $current_keys);
+		$removed_keys = array_diff($current_keys, $new_keys);
+		$options_changed = ($new_options !== $current_options);	
 		$changes[$table['name']] = array(
 			'added' => $added,
 			'removed' => $removed,
 			'modified' => $modified,
 			'added_indexes' => $added_indexes,
 			'removed_indexes' => $removed_indexes,
+			'added_keys' => $added_keys,
+			'removed_keys' => $removed_keys,
+			'options_changed' => $options_changed,
 			'table_data' => $table_data,
 			'indexes' => $new_indexes
 		);
 	}
-	//home_debug($changes);
+	home_debug($changes);
+	
 	home_apply_table_changes($changes);
 	// no return required
 }
@@ -1117,11 +1128,22 @@ function home_apply_table_changes($changes){
 
 	// Apply supported changes.
 	foreach ($changes as $table => $change){
-		if (HOME_DB->type === 'sqlite' && !empty($change['modified'])){
-			home_sqlite_rebuild_table($table, $change);
-			continue;
-		}
-
+		if (HOME_DB->type === 'sqlite' &&
+			(
+				!empty($change['modified']) ||
+				!empty($change['added_keys']) ||
+				!empty($change['removed_keys']) ||
+				$change['options_changed'])){
+					home_sqlite_rebuild_table($table, $change);
+					continue;
+				}
+				if (in_array(HOME_DB->type, array('mysql', 'mysqli'), true)){
+					home_mysql_apply_keys($table, $change, 'remove');
+				}
+				elseif (HOME_DB->type === 'pgsql'){
+					home_pgsql_apply_keys($table, $change, 'remove');
+				}
+				
 		// 1. Remove obsolete indexes.
 		foreach ($change['removed_indexes'] as $index_sql){
 			// Remove index.
@@ -1209,7 +1231,12 @@ function home_apply_table_changes($changes){
 				home_debug("Added column {$field} to {$table}");
 			}
 		}
-
+		if (in_array(HOME_DB->type, array('mysql', 'mysqli'), true)){
+			home_mysql_apply_keys($table, $change, 'add');
+		}
+		elseif (HOME_DB->type === 'pgsql'){
+			home_pgsql_apply_keys($table, $change, 'add');
+		}
 		// 5. Create new indexes.
 		foreach ($change['added_indexes'] as $index_sql){
 			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
@@ -1465,4 +1492,126 @@ if ($original_sequence !== false){
 
 		throw $e;
 	}
+}
+
+function home_mysql_apply_keys($table, $change, $type){
+	switch ($type){
+		case 'remove':
+			foreach ($change['removed_keys'] as $key){
+				if (!preg_match('/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i', $key, $matches)){
+					throw new RuntimeException(
+						"Unsupported key definition: {$key}"
+					);
+				}
+
+				$index_name = $matches[1];
+
+				if (home_index_exists($table, $index_name)){
+					HOME_DB->drop_index($table, $index_name);
+
+					if (home_index_exists($table, $index_name)){
+						throw new RuntimeException(
+							"Failed to remove key {$index_name} from {$table}"
+						);
+					}
+
+					home_debug("Removed key {$index_name} from {$table}");
+				}
+			}
+			break;
+
+		case 'add':
+			foreach ($change['added_keys'] as $key){
+				// Add key
+				if (!preg_match('/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i', $key, $matches)){
+					throw new RuntimeException(
+						"Unsupported key definition: {$key}"
+					);
+				}
+			$index_name = $matches[1];
+				if (!home_index_exists($table, $index_name)){
+					$sql = "ALTER TABLE ".TABLE_PREFIX."{$table} ADD {$key}";
+					HOME_DB->write_query($sql);
+					if (!home_index_exists($table, $index_name)){
+						throw new RuntimeException(
+							"Failed to add key {$index_name} to {$table}"
+						);
+					}
+
+				home_debug("Added key {$index_name} to {$table}");
+				}
+			}
+			break;
+
+		default:
+			throw new InvalidArgumentException(
+				"Invalid key operation: {$type}"
+			);
+	}
+}
+function home_pgsql_apply_keys($table, $change, $type){
+	switch ($type){
+		case 'remove':
+			//remove key
+			foreach ($change['removed_keys'] as $key){
+				if (!preg_match('/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i', $key, $matches)){
+					throw new RuntimeException(
+						"Unsupported key definition: {$key}"
+					);
+				}
+				$constraint_name = $matches[1];
+				if (home_pgsql_constraint_exists($table, $constraint_name)){
+					$sql = "ALTER TABLE ".TABLE_PREFIX."{$table} DROP CONSTRAINT {$constraint_name}";
+					HOME_DB->write_query($sql);
+
+					if (home_pgsql_constraint_exists($table, $constraint_name)){
+						throw new RuntimeException(
+							"Failed to remove key {$constraint_name} from {$table}"
+						);
+					}
+					home_debug("Removed key {$constraint_name} from {$table}");
+				}
+			}
+			break;
+		case 'add':
+			//add key
+			foreach ($change['added_keys'] as $key){
+				if (!preg_match('/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i', $key, $matches)){
+					throw new RuntimeException(
+						"Unsupported key definition: {$key}"
+					);
+				}
+				$constraint_name = $matches[1];
+				if (!home_pgsql_constraint_exists($table, $constraint_name)){
+					$sql = "ALTER TABLE ".TABLE_PREFIX."{$table} ADD {$key}";
+					HOME_DB->write_query($sql);
+
+					if (!home_pgsql_constraint_exists($table, $constraint_name)){
+						throw new RuntimeException(
+							"Failed to Add key {$constraint_name} to {$table}"
+						);
+					}
+					home_debug("added key {$constraint_name} to {$table}");
+				}
+			}
+			break;
+		default:
+			throw new InvalidArgumentException(
+				"Invalid key operation: {$type}"
+			);	
+	}	
+}
+function home_pgsql_constraint_exists($table, $constraint){
+	$table_sql = HOME_DB->escape_string(TABLE_PREFIX.$table);
+	$constraint_sql = HOME_DB->escape_string($constraint);
+
+	$query = HOME_DB->write_query(
+		"SELECT constraint_name
+		FROM information_schema.table_constraints
+		WHERE table_schema = current_schema()
+		AND table_name = '{$table_sql}'
+		AND constraint_name = '{$constraint_sql}'"
+	);
+
+	return HOME_DB->num_rows($query) > 0;
 }
