@@ -1616,6 +1616,26 @@ function home_pgsql_constraint_exists($table, $constraint){
 	return HOME_DB->num_rows($query) > 0;
 }
 function home_validate_table_changes($changes){
+	switch (HOME_DB->type){
+		case "mysql":
+		case "mysqli":
+			$key_pattern = '/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i';
+			break;
+
+		case "pgsql":
+			$key_pattern = '/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i';
+			break;
+
+		case "sqlite":
+			$key_pattern = '/^UNIQUE\s*\(/i';
+			break;
+
+		default:
+			throw new RuntimeException(
+				"Unsupported database type"
+			);
+	}
+
 	foreach ($changes as $table => $change){
 		// No primary key changes
 		if (isset($change['removed']['id']) ||
@@ -1637,6 +1657,11 @@ function home_validate_table_changes($changes){
 			if (preg_match('/\bPRIMARY\s+KEY\b/i', $key)){
 				throw new RuntimeException(
 					"Primary key changes in {$table} are not supported"
+				);
+			}
+			if (!preg_match($key_pattern, $key)){
+				throw new RuntimeException(
+					"Unsupported key definition in {$table}: {$key}"
 				);
 			}
 		}
