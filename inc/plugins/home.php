@@ -1109,7 +1109,7 @@ function home_update_tables($section, $current_section){
 		);
 	}
 	home_debug($changes);
-	
+	home_validate_table_changes($changes);
 	home_apply_table_changes($changes);
 	// no return required
 }
@@ -1614,4 +1614,44 @@ function home_pgsql_constraint_exists($table, $constraint){
 	);
 
 	return HOME_DB->num_rows($query) > 0;
+}
+function home_validate_table_changes($changes){
+	foreach ($changes as $table => $change){
+		// No primary key changes
+		if (isset($change['removed']['id']) ||
+			isset($change['modified']['id'])){
+			throw new RuntimeException(
+				"Changes to the primary key column in {$table} are not supported"
+			);
+		}
+
+		$changed_keys = array_merge(
+			$change['added_keys'],
+			$change['removed_keys']
+		);
+		$changed_fields = array_merge(
+			$change['added'],
+			$change['modified']
+		);
+		foreach ($changed_keys as $key){
+			if (preg_match('/\bPRIMARY\s+KEY\b/i', $key)){
+				throw new RuntimeException(
+					"Primary key changes in {$table} are not supported"
+				);
+			}
+		}
+		foreach ($changed_fields as $field => $definition){
+			if (preg_match('/\bPRIMARY\s+KEY\b/i', $definition)){
+				throw new RuntimeException(
+					"Primary key definition changes in {$table}.{$field} are not supported"
+				);
+			}
+		}
+		// No table option changes
+		if ($change['options_changed']){
+			throw new RuntimeException(
+				"Table option changes in {$table} are not supported"
+			);
+		}
+	}
 }
