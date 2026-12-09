@@ -1052,6 +1052,7 @@ function home_close_cursors (){
 }
 function home_update_tables($section, $current_section){
 	$db_type = rtrim(HOME_DB->type, "i");
+	
 	$changes = array();
 	
 	foreach ($section as $key => $table){
@@ -1067,10 +1068,15 @@ function home_update_tables($section, $current_section){
 		$current_keys = $current_data['keys'];
 		$new_options = $table_data['options'];
 		$current_options = $current_data['options'];
-		if ($table_data === $current_data &&
-			$new_indexes === $current_indexes){
+		if ($table['name'] === 'pages_blocks'){
+			home_debug("Database type: {$db_type}");
+			home_debug("Current title: ".$current_data['fields']['title']);
+			home_debug("Proposed title: ".$table_data['fields']['title']);
+		}
+		if ($table_data === $current_data && $new_indexes === $current_indexes){
 			continue;
 		}
+		home_validate_column_changes($table['name'],	$current_data['fields'],	$table_data['fields']);
 		home_debug("Modified table: {$table['name']}");
 		$added = array_diff_key(
 			$table_data['fields'],
@@ -1307,17 +1313,9 @@ function home_pgsql_modify_column($table, $field, $definition){
 		: 'drop';
 
 	$type = trim(preg_replace('/\bNOT NULL\b/i', '', $definition));
-
-	if (!HOME_DB->modify_column(
-		$table,
-		$field,
-		$type,
-		$not_null,
-		$default
-	)){
-		throw new RuntimeException(
-			"Failed to modify column {$field} in {$table}"
-		);
+	$type = trim(preg_replace('/\bUNIQUE\b/i', '', $type));
+	if (!HOME_DB->modify_column($table, $field,	$type, $not_null, $default)){
+		throw new RuntimeException("Failed to modify column {$field} in {$table}");
 	}
 }
 
@@ -1677,6 +1675,67 @@ function home_validate_table_changes($changes){
 			throw new RuntimeException(
 				"Table option changes in {$table} are not supported"
 			);
+		}
+	}
+}
+function home_validate_column_changes($table, $current_fields, $new_fields){
+	// Validate column definition changes
+	home_debug("entering  home_validate_column_changes {$table}");
+	$protected_keywords = array(
+		'UNIQUE',
+		'PRIMARY\s+KEY',
+		'AUTO_INCREMENT',
+		'AUTOINCREMENT',
+		'SERIAL',
+		'BIGSERIAL',
+		'SMALLSERIAL'
+	);
+
+	$unsupported_keywords = array(
+		'CHECK',
+		'REFERENCES',
+		'FOREIGN\s+KEY',
+		'CONSTRAINT',
+		'GENERATED',
+		'COLLATE',
+		'CHARACTER\s+SET',
+		'ON\s+UPDATE',
+		'IDENTITY',
+		'VIRTUAL',
+		'STORED'
+	);
+	$fields = array_unique(array_merge(array_keys($current_fields), array_keys($new_fields)));
+
+	foreach ($fields as $field){
+		$current_definition = $current_fields[$field] ?? '';
+		$new_definition = $new_fields[$field] ?? '';
+	
+		// Skip unchanged columns
+		if ($current_definition === $new_definition){
+			continue;
+		}
+
+		// Remove quoted string values before keyword validation
+		$current_definition = preg_replace("/'(?:''|[^'])*'/", '', $current_definition);
+		$new_definition = preg_replace("/'(?:''|[^'])*'/", '', $new_definition);
+		// Check protected keywords
+		foreach ($protected_keywords as $keyword){
+			$pattern = '/\b'.$keyword.'\b/i';
+			$current_match = (bool)preg_match($pattern, $current_definition);
+			$new_match = (bool)preg_match($pattern, $new_definition);
+
+			if ($current_match !== $new_match){
+				throw new RuntimeException("Changes to {$keyword} in {$table}.{$field} are not supported");
+			}
+		}
+
+		// Check unsupported keywords
+		foreach ($unsupported_keywords as $keyword){
+			$pattern = '/\b'.$keyword.'\b/i';
+
+			if (preg_match($pattern, $current_definition) || preg_match($pattern, $new_definition)){
+				throw new RuntimeException("Changes involving {$keyword} in {$table}.{$field} are not supported");
+			}
 		}
 	}
 }
