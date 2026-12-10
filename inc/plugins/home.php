@@ -515,6 +515,7 @@ function home_deactivate() {
 	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
 	$state |= HOME_DISABLED;
 	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
+	HOME_DB->delete_query('settinggroups', "name='home'");
 	rebuild_settings();
 
 }
