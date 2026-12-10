@@ -29,7 +29,8 @@ define('HOME_PHP_SUPPORTED', version_compare(
 	HOME_MIN_PHP,
 	'>='
 ));
-
+define('HOME_DISABLED', 1);
+define('HOME_DAMAGED', 2);
 if (HOME_PHP_SUPPORTED) {
 	define('HOME_DB', $GLOBALS['db']);
 	define('HOME_MYBB', $GLOBALS['mybb']);
@@ -43,7 +44,8 @@ $calling_hook = pathinfo($_SERVER['SCRIPT_NAME'], PATHINFO_FILENAME)."_end";
 if(defined("IN_ADMINCP")){
 	$plugins->add_hook("admin_config_settings_change_commit", "home_reload");
 	$plugins->add_hook("admin_config_plugins_plugin_list","home_update_check");
-	$plugins->add_hook("admin_config_plugins_begin", "home_update");
+	$plugins->add_hook("admin_config_plugins_begin", "home_update", 10);
+	$plugins->add_hook("admin_config_plugins_begin", "home_load_acp_assets", 20);
 }
 $plugins->add_hook("build_friendly_wol_location_end", "home_online_activity");
 $plugins->add_hook($calling_hook, 'home_mangle_nav');
@@ -84,7 +86,7 @@ function home_install($data = array(),$current_data = array()) {
 	global $db, $mybb;
 	$install = false;
 	try {
-		$db_type = $mybb->config['database']['type'];
+		$db_type = HOME_MYBB->config['database']['type'];
 		switch ($db_type) {
 			case 'mysqli':
 			case 'mysql':
@@ -104,8 +106,7 @@ function home_install($data = array(),$current_data = array()) {
 					"Site Pages: Unsupported database driver: {$db_type}"
 				);
 		}
-		$install = false;
-
+		
 		if (count($data) == 0 && count($current_data) == 0) {
 			// Fresh installation
 			$data = home_load_resources();
@@ -124,6 +125,7 @@ function home_install($data = array(),$current_data = array()) {
 		));
 
 		if (!$install) {
+			home_validate_required_tables($data['tables'], $current_data['tables']);
 			foreach ($data as $section => $resources) {
 				if (!array_key_exists($section, $current_data)) {
 					home_debug("New section: {$section}");
@@ -498,11 +500,9 @@ function home_activate() {
 	}
 
 	// Enable the plugin.
-	$db->update_query(
-		'settings',
-		array('value' => 0),
-		"name='home_disable'"
-	);
+	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+	$state &= ~HOME_DISABLED;
+	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
 
 	rebuild_settings();
 }
@@ -512,14 +512,29 @@ function home_deactivate() {
 	if (!empty(HOME_MYBB->input['uninstall'])) {
 		return;
 	}
-	HOME_DB->update_query('settings', array('value' => 1), "name = 'home_disable'");
-	HOME_DB->delete_query("settinggroups", "name = 'home'");
+	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+	$state |= HOME_DISABLED;
+	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
 	rebuild_settings();
 
 }
 
-function home_is_installed() {
-	return HOME_DB->table_exists('pages_blocks');
+function home_is_installed(){
+	global $page;
+
+	if (!HOME_DB->table_exists('pages_resources')){
+		return false;
+	}
+
+	try {
+		$current_data = home_load_resources(false);
+		home_check_integrity($current_data);
+	}
+	catch (Throwable $e){
+		$page->output_alert(htmlspecialchars_uni($e->getMessage()));
+	}
+
+	return true;
 }
 
 function home_uninstall() {
@@ -725,7 +740,7 @@ function home_online_activity(&$pluginargs) {
 }
 
 
-function home_load_resources() {
+function home_load_resources($allow_fallback = true){
 	global $db;
 
 	$path = __DIR__ . '/home/install.dta';
@@ -762,7 +777,9 @@ function home_load_resources() {
 			return $data;
 		}
 	}
-
+	if (!$allow_fallback){
+	throw new RuntimeException("Site Pages: No active database resource snapshot could be loaded.");
+}
 	// No database record exists; load the original resource file.
 	if (!is_file($path) || !is_readable($path)) {
 		throw new RuntimeException(
@@ -963,7 +980,8 @@ function home_mangle_nav() {
 
 function home_update_check() {
 	global $db, $page;
-
+	//HOME_DB->update_query('settings', array('value' => HOME_DAMAGED), "name='home_disable'");
+	//rebuild_settings();
 	$current_info = home_info();
 	$current_version = $current_info['version'];
 
@@ -1738,4 +1756,83 @@ function home_validate_column_changes($table, $current_fields, $new_fields){
 			}
 		}
 	}
+}
+
+function home_validate_required_tables($section, $current_section){
+	foreach ($section as $key => $table){
+		if (isset($current_section[$key]) && !HOME_DB->table_exists($table['name'])){
+			throw new RuntimeException("Required table {$table['name']} is missing. Please restore your Site Pages database tables from a known good backup.");
+		}
+	}
+}
+
+function home_check_integrity($current_data){
+	$errors = array();
+
+	foreach ($current_data['tables'] as $table){
+		if (!HOME_DB->table_exists($table['name'])){
+			$errors['missing_tables'][] = $table['name'];
+		}
+	}
+
+	if (!empty($errors)){
+		$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+		if (!($state & HOME_DAMAGED)){
+			$state |= HOME_DAMAGED;
+			HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
+			rebuild_settings();
+		}
+		$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
+		if(isset($errors['missing_tables'])){
+			$content .= '<p><strong>Missing Tables</strong></p><ul>';
+			foreach ($errors['missing_tables'] as $missing){
+				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
+			}
+			$content .="</ul>";
+		}
+		$content .= '<hr />';
+		$content .= '<p><strong>Recommended Action</strong></p>';
+		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
+		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
+		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
+		if ($state & HOME_DISABLED){
+			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
+			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
+		}
+		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
+		echo '<div class="modal-content">';
+		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
+		echo '</div></div>';
+		throw new RuntimeException("Site Pages: Installation integrity check failed. Please resolve the reported problems.");
+		
+	}
+	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+	if ($state & HOME_DAMAGED){
+		$state &= ~HOME_DAMAGED;
+		HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
+		rebuild_settings();
+	}
+}
+
+function home_load_acp_assets(){
+	global $page;
+
+	$page->extra_header .= '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
+	$page->extra_header .= '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
+}
+
+function home_generate_modal($title, $content, $close_function){
+	return "
+		<div class='modal'>
+			<div class='thead'>
+				$title
+				<button type='button' class='modal-close' onclick='{$close_function}'>&times;</button>
+			</div>
+			<div class='tborder'>
+				<div style='padding:15px;'>
+					$content
+				</div>
+			</div>
+		</div>
+	";
 }
