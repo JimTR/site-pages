@@ -115,14 +115,7 @@ function home_install($data = array(),$current_data = array()) {
 		elseif (count($data) == 0 || count($current_data) == 0) {
 			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
 		}
-		home_validate_resources($data, array(
-			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
-			'templates' => array('name', 'content'),
-			'css' => array('name', 'content'),
-			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
-			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
-			'layouts' => array('page', 'block', 'zone', 'display_order')
-		));
+		home_validate_resources($data, home_required_sections());
 
 		if (!$install) {
 			home_validate_required_tables($data['tables'], $current_data['tables']);
@@ -398,6 +391,11 @@ function home_install($data = array(),$current_data = array()) {
 		update_theme_stylesheet_list($tid);
 		// create the resources data
 		// no need for id as it is auto generated allows for perhaps more rows so you can rollback the data if required
+		// Install plugin settings.
+		if ($install){
+			home_install_settings($data['settings']);
+			rebuild_settings();
+		}
 		$db->update_query(
 			'pages_resources',
 			array(	'active' => 0),
@@ -422,81 +420,27 @@ function home_install($data = array(),$current_data = array()) {
 }
 
 
-function home_activate() {
-	global $db;
-	
+function home_activate(){
 	try {
 		$data = home_load_resources();
 
-		if (!isset($data['settings']) || !is_array($data['settings'])) {
+		if (!isset($data['settings']) || !is_array($data['settings'])){
 			throw new RuntimeException('Site Pages: Missing or invalid settings resource section.');
 		}
-	} catch (Throwable $e) {
+	}
+	catch (Throwable $e){
 		flash_message($e->getMessage(), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
 
-	// Create or update the setting group.
-	$group_data = array(
-		'name'		=> 'home',
-		'title'		=> 'Site Pages',
-		'description'	=> 'Settings for the Site Pages plugin.',
-		'disporder'	=> 1,
-		'isdefault'	=> 0
-	);
-
-	$query = $db->simple_select(
-		'settinggroups',
-		'gid',
-		"name='home'"
-	);
-
-	$gid = (int) $db->fetch_field($query, 'gid');
-
-	if (!$gid) {
-		$gid = (int) $db->insert_query('settinggroups', $group_data);
-	} else {
-		$db->update_query('settinggroups', $group_data, "gid='{$gid}'");
-	}
-
-	// Create or update the settings.
-	foreach ($data['settings'] as $setting) {
-		$name = $db->escape_string($setting['name']);
-
-		// home_disable must remain hidden from the settings page.
-		if ($setting['name'] === 'home_disable') {
-			$setting['gid'] = 0;
-		} else {
-			$setting['gid'] = $gid;
+	$gid = home_create_settings_group();
+	foreach ($data['settings'] as $setting){
+		if ($setting['name'] === 'home_disable'){
+			continue;
 		}
-
-		$insert_data = array(
-			'name'			=> $name,
-			'title'			=> $db->escape_string($setting['title']),
-			'description'		=> $db->escape_string($setting['description']),
-			'optionscode'		=> $db->escape_string($setting['optionscode']),
-			'value'			=> $db->escape_string($setting['value']),
-			'disporder'		=> (int) $setting['disporder'],
-			'gid'			=> (int) $setting['gid']
-		);
-
-		$query = $db->simple_select(
-			'settings',
-			'sid',
-			"name='{$name}'"
-		);
-
-		$sid = (int) $db->fetch_field($query, 'sid');
-
-		if ($sid) {
-			// Preserve the existing setting value.
-			unset($insert_data['value']);
-
-			$db->update_query('settings', $insert_data, "sid='{$sid}'");
-		} else {
-			$db->insert_query('settings', $insert_data);
-		}
+		$name = HOME_DB->escape_string($setting['name']);
+		HOME_DB->update_query('settings', array('gid' => $gid), "name='{$name}'");
 	}
 
 	// Enable the plugin.
@@ -512,6 +456,7 @@ function home_deactivate() {
 	if (!empty(HOME_MYBB->input['uninstall'])) {
 		return;
 	}
+	home_load_acp_assets();
 	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
 	$state |= HOME_DISABLED;
 	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
@@ -527,17 +472,30 @@ function home_is_installed(){
 		return false;
 	}
 
+	$errors = array();
+
 	try {
 		$current_data = home_load_resources(false);
-		home_check_integrity($current_data);
+		$errors = home_check_integrity($current_data);
 	}
 	catch (Throwable $e){
-		$page->output_alert(htmlspecialchars_uni($e->getMessage()));
+		$errors['resource_errors'][] = $e->getMessage();
+	}
+
+	if (!empty($errors)){
+		$state = home_set_damage_state(true);
+
+		if (empty(HOME_MYBB->input['action'])){
+			home_install_failure($errors, $state);
+			$page->output_alert('Site Pages: Installation integrity check failed. Please resolve the reported problems.');
+		}
+	}
+	else {
+		home_set_damage_state(false);
 	}
 
 	return true;
 }
-
 function home_uninstall() {
 	global $mybb, $db, $lang,$page;
 	if ($mybb->request_method != 'post') {
@@ -753,7 +711,10 @@ function home_load_resources($allow_fallback = true){
 			'data, checksum',
 			"active='1'"
 		);
-
+		if ($db->num_rows($query) > 1){
+			$db->free_result($query);
+			throw new RuntimeException('Site Pages: Multiple active database resource snapshots detected.');
+		}
 		$record = $db->fetch_array($query);
 		$db->free_result($query);
 		if ($record) {
@@ -774,13 +735,16 @@ function home_load_resources($allow_fallback = true){
 					'Site Pages: Database resource data is invalid or empty. read'
 				);
 			}
-
+			
+			home_validate_resources($data, home_required_sections());
 			return $data;
 		}
 	}
 	if (!$allow_fallback){
-	throw new RuntimeException("Site Pages: No active database resource snapshot could be loaded.");
-}
+		throw new RuntimeException("Site Pages: No active database resource snapshot could be loaded.");
+	}
+	
+	
 	// No database record exists; load the original resource file.
 	if (!is_file($path) || !is_readable($path)) {
 		throw new RuntimeException(
@@ -813,6 +777,9 @@ function home_validate_resources($data, $required_sections) {
 			throw new RuntimeException(
 				"Site Pages: Missing or invalid resource section: {$section}"
 			);
+		}
+		if ($section === 'tables' && empty($data[$section])){
+			throw new RuntimeException('Site Pages: Resource table definitions are empty.');
 		}
 
 		foreach ($data[$section] as $key => $resource) {
@@ -901,7 +868,7 @@ function home_validate_resources($data, $required_sections) {
 			}
 		}
 	}
-
+	home_validate_required_table_definitions($data['tables']);
 	return true;
 }
 
@@ -1767,7 +1734,7 @@ function home_validate_required_tables($section, $current_section){
 	}
 }
 
-function home_check_integrity($current_data){
+function home_check_integrity(array $current_data): array {
 	$errors = array();
 
 	foreach ($current_data['tables'] as $table){
@@ -1776,43 +1743,7 @@ function home_check_integrity($current_data){
 		}
 	}
 
-	if (!empty($errors)){
-		$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
-		if (!($state & HOME_DAMAGED)){
-			$state |= HOME_DAMAGED;
-			HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-			rebuild_settings();
-		}
-		$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
-		if(isset($errors['missing_tables'])){
-			$content .= '<p><strong>Missing Tables</strong></p><ul>';
-			foreach ($errors['missing_tables'] as $missing){
-				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
-			}
-			$content .="</ul>";
-		}
-		$content .= '<hr />';
-		$content .= '<p><strong>Recommended Action</strong></p>';
-		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
-		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
-		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
-		if ($state & HOME_DISABLED){
-			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
-			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
-		}
-		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
-		echo '<div class="modal-content">';
-		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
-		echo '</div></div>';
-		throw new RuntimeException("Site Pages: Installation integrity check failed. Please resolve the reported problems.");
-		
-	}
-	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
-	if ($state & HOME_DAMAGED){
-		$state &= ~HOME_DAMAGED;
-		HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-		rebuild_settings();
-	}
+	return $errors;
 }
 
 function home_load_acp_assets(){
@@ -1836,4 +1767,160 @@ function home_generate_modal($title, $content, $close_function){
 			</div>
 		</div>
 	";
+}
+function home_set_damage_state(bool $damaged): int {
+	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+	$new_state = $state;
+
+	if ($damaged){
+		$new_state |= HOME_DAMAGED;
+	}
+	else {
+		$new_state &= ~HOME_DAMAGED;
+	}
+
+	if ($new_state !== $state){
+		HOME_DB->update_query('settings', array('value' => $new_state), "name='home_disable'");
+		rebuild_settings();
+	}
+
+	return $new_state;
+}
+function home_install_failure(array $errors, int $state){
+	//
+	home_debug($errors);
+	$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
+		if(isset($errors['missing_tables'])){
+			$content .= '<p><strong>Missing Tables</strong></p><ul>';
+			foreach ($errors['missing_tables'] as $missing){
+				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
+			}
+			$content .="</ul>";
+		}
+		if (isset($errors['resource_errors'])){
+			$content .= '<p><strong>Resource Errors</strong></p><ul>';
+			foreach ($errors['resource_errors'] as $error){
+				$content .= '<li>'.htmlspecialchars_uni($error).'</li>';
+			}
+			$content .= '</ul>';
+		}
+		$content .= '<hr />';
+		$content .= '<p><strong>Recommended Action</strong></p>';
+		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
+		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
+		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
+		if ($state & HOME_DISABLED){
+			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
+			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
+		}
+		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
+		echo '<div class="modal-content">';
+		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
+		echo '</div></div>';
+}
+function home_required_sections(){
+	// Existing required sections array returned here.
+	 return array(
+			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
+			'templates' => array('name', 'content'),
+			'css' => array('name', 'content'),
+			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
+			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
+			'layouts' => array('page', 'block', 'zone', 'display_order')
+		);
+}
+
+function home_validate_required_table_definitions(array $tables){
+	$required_tables = array(
+		'resources' => 'pages_resources',
+		'pages' => 'pages_pages',
+		'blocks' => 'pages_blocks',
+		'layout' => 'pages_layout'
+	);
+
+	foreach ($required_tables as $key => $name){
+		if (!isset($tables[$key])){
+			throw new RuntimeException("Site Pages: Missing required table definition: {$name}");
+		}
+
+		if (($tables[$key]['name'] ?? '') !== $name){
+			throw new RuntimeException("Site Pages: Incorrect table name for resource: {$key}");
+		}
+	}
+	$table_names = array();
+
+	foreach ($tables as $key => $table){
+		$name = $table['name'];
+
+		if (!is_string($name) || !preg_match('/^pages_[a-z0-9_]+$/D', $name)){
+			throw new RuntimeException("Site Pages: Invalid table name for resource: {$key}");
+		}
+
+		if (isset($table_names[$name])){
+			throw new RuntimeException("Site Pages: Duplicate table name: {$name}");
+		}
+
+		$table_names[$name] = true;
+	}
+}
+
+function home_create_settings_group(){
+	$group_data = array(
+		'name'			=> 'home',
+		'title'			=> 'Site Pages',
+		'description'	=> 'Settings for the Site Pages plugin.',
+		'disporder'		=> 1,
+		'isdefault'		=> 0
+	);
+
+	$query = HOME_DB->simple_select('settinggroups', 'gid', "name='home'");
+	$gid = (int) HOME_DB->fetch_field($query, 'gid');
+	HOME_DB->free_result($query);
+
+	if (!$gid){
+		$gid = (int) HOME_DB->insert_query('settinggroups', $group_data);
+	}
+	else {
+		HOME_DB->update_query('settinggroups', $group_data, "gid='{$gid}'");
+	}
+
+	return $gid;
+}
+
+function home_install_settings(array $settings, int $gid = 0){
+	foreach ($settings as $setting){
+		$name = HOME_DB->escape_string($setting['name']);
+
+		// home_disable must remain hidden.
+		if ($setting['name'] === 'home_disable'){
+			$setting['gid'] = 0;
+			$setting['value'] = (string) HOME_DISABLED;
+		}
+		else {
+			$setting['gid'] = $gid;
+		}
+
+		$insert_data = array(
+			'name'			=> $name,
+			'title'			=> HOME_DB->escape_string($setting['title']),
+			'description'	=> HOME_DB->escape_string($setting['description']),
+			'optionscode'	=> HOME_DB->escape_string($setting['optionscode']),
+			'value'			=> HOME_DB->escape_string($setting['value']),
+			'disporder'		=> (int) $setting['disporder'],
+			'gid'			=> (int) $setting['gid']
+		);
+
+		$query = HOME_DB->simple_select('settings', 'sid', "name='{$name}'");
+		$sid = (int) HOME_DB->fetch_field($query, 'sid');
+		HOME_DB->free_result($query);
+
+		if ($sid){
+			// Preserve the existing setting value.
+			unset($insert_data['value']);
+			HOME_DB->update_query('settings', $insert_data, "sid='{$sid}'");
+		}
+		else {
+			HOME_DB->insert_query('settings', $insert_data);
+		}
+	}
 }
