@@ -468,18 +468,23 @@ function home_deactivate() {
 function home_is_installed(){
 	global $page;
 
-	if (!HOME_DB->table_exists('pages_resources')){
-		return false;
-	}
+	if (!home_has_installation()){
+	return false;
+}
 
 	$errors = array();
 
-	try {
-		$current_data = home_load_resources(false);
-		$errors = home_check_integrity($current_data);
+	if (!HOME_DB->table_exists('pages_resources')){
+		$errors['missing_tables'][] = 'pages_resources';
 	}
-	catch (Throwable $e){
-		$errors['resource_errors'][] = $e->getMessage();
+	else {
+		try {
+			$current_data = home_load_resources(false);
+			$errors = home_check_integrity($current_data);
+		}
+		catch (Throwable $e){
+			$errors['resource_errors'][] = $e->getMessage();
+		}
 	}
 
 	if (!empty($errors)){
@@ -1923,4 +1928,25 @@ function home_install_settings(array $settings, int $gid = 0){
 			HOME_DB->insert_query('settings', $insert_data);
 		}
 	}
+}
+
+function home_has_installation(){
+	if (isset(HOME_MYBB->settings['home_disable'])){
+		return true;
+	}
+
+	$tables = array(
+		'pages_resources',
+		'pages_pages',
+		'pages_blocks',
+		'pages_layout'
+	);
+
+	foreach ($tables as $table){
+		if (HOME_DB->table_exists($table)){
+			return true;
+		}
+	}
+
+	return false;
 }
