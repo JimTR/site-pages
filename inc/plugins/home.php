@@ -467,11 +467,13 @@ function home_deactivate() {
 
 function home_is_installed(){
 	global $page;
-
+		
 	if (!home_has_installation()){
-	return false;
-}
-
+		return false;
+	}
+	
+	home_recover_control_setting();
+		
 	$errors = array();
 
 	if (!HOME_DB->table_exists('pages_resources')){
@@ -1774,9 +1776,23 @@ function home_generate_modal($title, $content, $close_function){
 	";
 }
 function home_set_damage_state(bool $damaged): int {
-	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
+	if (isset(HOME_MYBB->settings['home_disable'])){
+		$state = (int)HOME_MYBB->settings['home_disable'];
+	}
+	else {
+		// Setting missing from cache, check the database.
+		$query = HOME_DB->simple_select('settings', 'value', "name='home_disable'");
+		$setting = HOME_DB->fetch_array($query);
+		HOME_DB->free_result($query);
+		if (!$setting){
+			// Setting genuinely missing.
+		}
+		else {
+			$state = (int)$setting['value'];
+			rebuild_settings();
+		}
+	}
 	$new_state = $state;
-
 	if ($damaged){
 		$new_state |= HOME_DAMAGED;
 	}
@@ -1949,4 +1965,85 @@ function home_has_installation(){
 	}
 
 	return false;
+}
+
+function home_is_operational(): bool {
+	return isset(HOME_MYBB->settings['home_disable']) && (string)HOME_MYBB->settings['home_disable'] === '0';
+}
+
+function home_is_active(): bool {
+	$plugins_cache = HOME_CACHE->read('plugins');
+	return isset($plugins_cache['active']['home']);
+}
+
+function home_recover_control_setting(): int {
+	$query = HOME_DB->simple_select('settings', 'sid, value', "name='home_disable'", array('order_by' => 'sid', 'order_dir' => 'ASC'));
+	$settings = array();
+
+	while ($record = HOME_DB->fetch_array($query)){
+		$settings[] = $record;
+	}
+
+	HOME_DB->free_result($query);
+
+	$setting = $settings[0] ?? false;
+
+	if (count($settings) > 1){
+		$sid = (int)$setting['sid'];
+		$state = home_is_active() ? 0 : HOME_DISABLED;
+		$state |= HOME_DAMAGED;
+		HOME_DB->delete_query('settings', "name='home_disable' AND sid!={$sid}");
+		HOME_DB->update_query('settings', array('value' => (string)$state), "sid={$sid}");
+		rebuild_settings();
+		return $state;
+	}
+
+	if ($setting){
+		if (!in_array((string)$setting['value'], array('0', '1', '2', '3'), true)){
+			// Reconstruct the invalid control state.
+			$state = home_is_active() ? 0 : HOME_DISABLED;
+			$state |= HOME_DAMAGED;
+			HOME_DB->update_query('settings', array('value' => (string)$state), "name='home_disable'");
+			rebuild_settings();
+			return $state;
+		}
+
+		$state = (int)$setting['value'];
+		$new_state = $state;
+		if (home_is_active()){
+			$new_state &= ~HOME_DISABLED;
+		}
+		else {
+			$new_state |= HOME_DISABLED;
+		}
+
+		if ($new_state !== $state){
+			HOME_DB->update_query('settings', array('value' => (string)$new_state), "name='home_disable'");
+			rebuild_settings();
+			return $new_state;
+		}
+		if (!isset(HOME_MYBB->settings['home_disable']) || (string)HOME_MYBB->settings['home_disable'] !== (string)$setting['value']){
+			rebuild_settings();
+		}
+
+		return $state;
+	}
+
+	$state = home_is_active() ? 0 : HOME_DISABLED;
+	$state |= HOME_DAMAGED;
+
+	$setting = array(
+		'name' => 'home_disable',
+		'title' => 'Site Pages Control State',
+		'description' => 'Internal Site Pages activation and integrity state.',
+		'optionscode' => 'text',
+		'value' => (string)$state,
+		'disporder' => 0,
+		'gid' => 0
+	);
+
+	HOME_DB->insert_query('settings', $setting);
+	rebuild_settings();
+
+	return $state;
 }

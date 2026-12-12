@@ -393,8 +393,8 @@ $data['settings']['home_disable']	=
 array(
         'name'        => 'home_disable',
         'title'       => 'Disable Plugin',
-        'description' => 'Toggle this setting to turn off the home functionality.',
-        'optionscode' => 'yesno',
+        'description' => 'Internal Site Pages activation and integrity state..',
+        'optionscode' => 'text',
         'value'       => 0,
         'disporder'   => 1,
         'gid'         => 0
