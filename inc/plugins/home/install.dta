@@ -243,6 +243,52 @@ $data['tables']['layout']['indexes']['sqlite'] = array(
     "CREATE INDEX ".TABLE_PREFIX."pages_layout_page_zone_order_idx ON ".TABLE_PREFIX."pages_layout (page_id, zone, display_order)"
 );
 
+$data['tables']['settings']['name'] = "pages_settings";
+
+$data['tables']['settings']['mysql'] = array(
+	'fields' => array(
+		'id' => 'INT UNSIGNED NOT NULL AUTO_INCREMENT',
+		'name' => 'VARCHAR(120) NOT NULL',
+		'title' => 'VARCHAR(255) NOT NULL',
+		'description' => 'TEXT NOT NULL',
+		'optionscode' => 'TEXT NOT NULL',
+		'value' => 'TEXT NOT NULL',
+		'disporder' => 'SMALLINT UNSIGNED NOT NULL DEFAULT 0'
+	),
+	'keys' => array(
+		'PRIMARY KEY (`id`)',
+		'UNIQUE KEY `name` (`name`)'
+	),
+	'options' => 'ENGINE=InnoDB'
+);
+
+$data['tables']['settings']['pgsql'] = array(
+	'fields' => array(
+		'id' => 'SERIAL PRIMARY KEY',
+		'name' => 'VARCHAR(120) NOT NULL UNIQUE',
+		'title' => 'VARCHAR(255) NOT NULL',
+		'description' => 'TEXT NOT NULL',
+		'optionscode' => 'TEXT NOT NULL',
+		'value' => 'TEXT NOT NULL',
+		'disporder' => 'SMALLINT NOT NULL DEFAULT 0'
+	),
+	'keys' => array(),
+	'options' => ''
+);
+
+$data['tables']['settings']['sqlite'] = array(
+	'fields' => array(
+		'id' => 'INTEGER PRIMARY KEY AUTOINCREMENT',
+		'name' => 'VARCHAR(120) NOT NULL UNIQUE',
+		'title' => 'VARCHAR(255) NOT NULL',
+		'description' => 'TEXT NOT NULL',
+		'optionscode' => 'TEXT NOT NULL',
+		'value' => 'TEXT NOT NULL',
+		'disporder' => 'INTEGER NOT NULL DEFAULT 0'
+	),
+	'keys' => array(),
+	'options' => ''
+);
 /*   Templates	 */
 
 $data['templates']['main']['name'] = "sitepages_main"; // actual template name

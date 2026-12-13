@@ -66,7 +66,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.06.1',
+		"version"		=> '1.06.2',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -136,12 +136,26 @@ function home_install($data = array(),$current_data = array()) {
 						case "layouts":
 							throw new RuntimeException("Site Pages: Sample resource updates are not implemented yet: {$section}");
 							break;
-						case "settings":
+						/*case "settings":
 							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
 							break;	
 						default:
 							$update_data[$section] = $resources;
-							break;
+							break;*/
+						case "settings":
+	$old_settings = $current_data[$section];
+	$new_settings = $resources;
+
+	unset($old_settings['home_disable'], $new_settings['home_disable']);
+
+	if ($old_settings !== $new_settings){
+		throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
+	}
+
+	home_install_settings(array($resources['home_disable']), 0);
+	rebuild_settings();
+	$update_data[$section] = $resources;
+	break;
 					}
 				}
 				else {
