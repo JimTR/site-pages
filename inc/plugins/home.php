@@ -20,6 +20,31 @@
  * MA 02110-1301, USA.
  * 
  * 
+
+/*
+ * SECTION INDEX
+ *
+ * 01 - INITIALISATION
+ * 02 - PLUGIN LIFECYCLE
+ * 03 - RESOURCE MANAGEMENT
+ * 04 - UPDATE MANAGEMENT
+ * 05 - DATABASE SCHEMA MANAGEMENT
+ * 06 - MIGRATION MANAGEMENT
+ * 07 - INSTALLATION INTEGRITY
+ * 08 - SETTINGS MANAGEMENT
+ * 09 - MYBB TOOLBOX
+ * 10 - ACP INTEGRATION
+ * 11 - FRONTEND AND ENDPOINT INTEGRATION
+ * 12 - GENERAL UTILITIES
+ */
+
+/***********************************************************************
+ *
+ * 01 - INITIALISATION
+ *
+ * Constants, direct access guard and hook registration.
+ *
+ ***********************************************************************/
  */
  ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
@@ -49,6 +74,15 @@ if(defined("IN_ADMINCP")){
 }
 $plugins->add_hook("build_friendly_wol_location_end", "home_online_activity");
 $plugins->add_hook($calling_hook, 'home_mangle_nav');
+
+/***********************************************************************
+ *
+ * 02 - PLUGIN LIFECYCLE
+ *
+ * Plugin information, installation, activation and removal.
+ *
+ ***********************************************************************/
+
 /*
  * 
  * name: home_info
@@ -434,6 +468,44 @@ function home_install($data = array(),$current_data = array()) {
 }
 
 
+function home_is_installed(){
+	global $page;
+		
+	if (!home_has_installation()){
+		return false;
+	}
+	
+	home_recover_control_setting();
+		
+	$errors = array();
+
+	if (!HOME_DB->table_exists('pages_resources')){
+		$errors['missing_tables'][] = 'pages_resources';
+	}
+	else {
+		try {
+			$current_data = home_load_resources(false);
+			$errors = home_check_integrity($current_data);
+		}
+		catch (Throwable $e){
+			$errors['resource_errors'][] = $e->getMessage();
+		}
+	}
+
+	if (!empty($errors)){
+		$state = home_set_damage_state(true);
+
+		if (empty(HOME_MYBB->input['action'])){
+			home_install_failure($errors, $state);
+			$page->output_alert('Site Pages: Installation integrity check failed. Please resolve the reported problems.');
+		}
+	}
+	else {
+		home_set_damage_state(false);
+	}
+
+	return true;
+}
 function home_activate(){
 	try {
 		$data = home_load_resources();
@@ -479,44 +551,6 @@ function home_deactivate() {
 
 }
 
-function home_is_installed(){
-	global $page;
-		
-	if (!home_has_installation()){
-		return false;
-	}
-	
-	home_recover_control_setting();
-		
-	$errors = array();
-
-	if (!HOME_DB->table_exists('pages_resources')){
-		$errors['missing_tables'][] = 'pages_resources';
-	}
-	else {
-		try {
-			$current_data = home_load_resources(false);
-			$errors = home_check_integrity($current_data);
-		}
-		catch (Throwable $e){
-			$errors['resource_errors'][] = $e->getMessage();
-		}
-	}
-
-	if (!empty($errors)){
-		$state = home_set_damage_state(true);
-
-		if (empty(HOME_MYBB->input['action'])){
-			home_install_failure($errors, $state);
-			$page->output_alert('Site Pages: Installation integrity check failed. Please resolve the reported problems.');
-		}
-	}
-	else {
-		home_set_damage_state(false);
-	}
-
-	return true;
-}
 function home_uninstall() {
 	global $mybb, $db, $lang,$page;
 	if ($mybb->request_method != 'post') {
@@ -633,92 +667,14 @@ function home_uninstall() {
 }
 
 
-function home_reload() {
-	global $mybb,$db,$lang;
-	$query = $db->simple_select('settinggroups', 'gid', "name='home'");
-	$gid = $db->fetch_field($query, 'gid');
-	if ($mybb->get_input('gid', MyBB::INPUT_INT) == $gid && $mybb->request_method == "post") {
-		flash_message("Settings have been successfully updated.", 'success');
-		admin_redirect("index.php?module=pages/info&update=true");
-	}
-}
 
-
-
-function home_recursive_rmdir($dir) {
-	if (is_link($dir)) {
-		return unlink($dir);
-	}
-
-	if (!is_dir($dir)) {
-		return !file_exists($dir);
-	}
-
-	$objects = scandir($dir);
-
-	if ($objects === false) {
-		error_log("Site Pages: Unable to scan directory: {$dir}");
-		return false;
-	}
-
-	$success = true;
-
-	foreach ($objects as $object) {
-		if ($object === '.' || $object === '..') {
-			continue;
-		}
-
-		$path = $dir . DIRECTORY_SEPARATOR . $object;
-
-		if (is_dir($path) && !is_link($path)) {
-			if (!home_recursive_rmdir($path)) {
-				$success = false;
-			}
-		} else {
-			if (!unlink($path)) {
-				error_log("Site Pages: Unable to delete file: {$path}");
-				$success = false;
-			}
-		}
-	}
-
-	if ($success && !rmdir($dir)) {
-		error_log("Site Pages: Unable to remove directory: {$dir}");
-		$success = false;
-	}
-
-	return $success;
-}
-
-
- 
-function home_online_activity(&$pluginargs) {
-	global $lang;
-
-	// 1. Safely capture the user's raw location string track
-	$current_location = !empty($pluginargs['user_activity']['location']) ? $pluginargs['user_activity']['location'] : '';
-
-	// 2. Check if the user is on home.php
-	if (strpos($current_location, 'home.php') !== false) {
-		// 3. Match 'page=some-text' dynamically using a regular expression
-		if (preg_match('/page=([a-zA-Z0-9_\-]+)/', $current_location, $matches)) {
-			$page_key = $matches[1]; // e.g., 'online-games' or 'some-text'
-
-			// Convert 'some-text' or 'my_custom_page' into 'Some Text' or 'My Custom Page'
-			$friendly_name = ucwords(str_replace(['-', '_'], ' ', $page_key));
-
-			// Set the dynamic output string location cleanly
-			$pluginargs['location_name'] = "Viewing <a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
-		} else {
-			// Default Fallback: Just plain home.php
-			if (!isset($lang->viewing_home)) {
-				$lang->viewing_home = "Viewing <a href=\"home.php\">Home</a>";
-			}
-			$pluginargs['location_name'] = $lang->viewing_home;
-		}
-	}
-}
-
+/***********************************************************************
+ *
+ * 03 - RESOURCE MANAGEMENT
+ *
+ * Resource loading and definition validation.
+ *
+ ***********************************************************************/
 
 function home_load_resources($allow_fallback = true){
 	global $db;
@@ -782,6 +738,37 @@ function home_load_resources($allow_fallback = true){
 	}
 
 	return $data;
+}
+
+function home_load_file_resources() {
+	$path = __DIR__ . '/home/install.dta';
+
+	if (!is_file($path) || !is_readable($path)) {
+		throw new RuntimeException(
+			'Site Pages: Data file missing or unreadable.'
+		);
+	}
+
+	$data = include $path;
+
+	if (!is_array($data) || empty($data)) {
+		throw new RuntimeException(
+			'Site Pages: Resource data is invalid or empty.'
+		);
+	}
+
+	return $data;
+}
+function home_required_sections(){
+	// Existing required sections array returned here.
+	 return array(
+			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
+			'templates' => array('name', 'content'),
+			'css' => array('name', 'content'),
+			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
+			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
+			'layouts' => array('page', 'block', 'zone', 'display_order')
+		);
 }
 
 function home_validate_resources($data, $required_sections) {
@@ -893,79 +880,48 @@ function home_validate_resources($data, $required_sections) {
 	return true;
 }
 
-function home_debug($message) {
-	$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2);
-
-	$caller = isset($trace[1]['function'])
-		? $trace[1]['function']
-		: 'Unknown';
-
-	error_log(
-		'Site Pages [' . $caller . ']: ' . print_r($message, true)
-	);
-}
-
-function home_mangle_nav() {
-	global $mybb, $navbits, $home_codename;
-	 if(home_is_navman_active()){
-		  return;
-	 }
-	$home_url = trim($mybb->settings["{$home_codename}_home_page"]);
-
-	if ($home_url === '') {
-		$home_url = $mybb->settings['bburl'].'/index.php';
-	}
-
-	$home_hide_breadcrumb = (int) $mybb->settings["{$home_codename}_home_hide_breadcrumb"];
-	$home_title = $mybb->settings["{$home_codename}_home_title"];
-	$forum_title = $mybb->settings["{$home_codename}_forum_title"];
-
-	$home_parts = parse_url($home_url);
-	$home_path = $home_parts['path'] ?? '';
-	$home_query = $home_parts['query'] ?? '';
-	$home_script = basename($home_path);
-
-	$home_host = $home_parts['host'] ?? '';
-	$forum_host = parse_url($mybb->settings['bburl'], PHP_URL_HOST);
-
-	$is_local_home = empty($home_host) || strcasecmp($home_host, $forum_host) === 0;
-	$is_home = $is_local_home && $home_script === THIS_SCRIPT;
-
-	$tmp_navbits = $navbits;
-
-	$home_scripts = array_map(
-		'trim',
-		explode(',', $mybb->settings["{$home_codename}_files"])
+function home_validate_required_table_definitions(array $tables){
+	$required_tables = array(
+		'resources' => 'pages_resources',
+		'pages' => 'pages_pages',
+		'blocks' => 'pages_blocks',
+		'layout' => 'pages_layout'
 	);
 
-	array_splice($navbits, 0);
+	foreach ($required_tables as $key => $name){
+		if (!isset($tables[$key])){
+			throw new RuntimeException("Site Pages: Missing required table definition: {$name}");
+		}
 
-	if (
-		$is_home &&
-		$home_query === ($_SERVER['QUERY_STRING'] ?? '') &&
-		$home_hide_breadcrumb
-	) {
-		return;
+		if (($tables[$key]['name'] ?? '') !== $name){
+			throw new RuntimeException("Site Pages: Incorrect table name for resource: {$key}");
+		}
 	}
-	if ($is_home) {
-	$navbits[0]['name'] = $home_title;
-	$navbits[0]['url'] = $home_url;
-	return;
-}
-	if (in_array(THIS_SCRIPT, $home_scripts, true)) {
-		unset($tmp_navbits[0]);
-	}
-	else {
-		$tmp_navbits[0]['name'] = $forum_title;
-	}
+	$table_names = array();
 
-	$navbits[0]['name'] = $home_title;
-	$navbits[0]['url'] = $home_url;
+	foreach ($tables as $key => $table){
+		$name = $table['name'];
 
-	foreach ($tmp_navbits as $navbit) {
-		$navbits[] = $navbit;
+		if (!is_string($name) || !preg_match('/^pages_[a-z0-9_]+$/D', $name)){
+			throw new RuntimeException("Site Pages: Invalid table name for resource: {$key}");
+		}
+
+		if (isset($table_names[$name])){
+			throw new RuntimeException("Site Pages: Duplicate table name: {$name}");
+		}
+
+		$table_names[$name] = true;
 	}
 }
+
+
+/***********************************************************************
+ *
+ * 04 - UPDATE MANAGEMENT
+ *
+ * Update detection and execution.
+ *
+ ***********************************************************************/
 
 function home_update_check() {
 	global $db, $page;
@@ -999,25 +955,6 @@ function home_update_check() {
 	}
 }
 
-function home_load_file_resources() {
-	$path = __DIR__ . '/home/install.dta';
-
-	if (!is_file($path) || !is_readable($path)) {
-		throw new RuntimeException(
-			'Site Pages: Data file missing or unreadable.'
-		);
-	}
-
-	$data = include $path;
-
-	if (!is_array($data) || empty($data)) {
-		throw new RuntimeException(
-			'Site Pages: Resource data is invalid or empty.'
-		);
-	}
-
-	return $data;
-}
 function home_update() {
 	global $db, $mybb;
 	if ($mybb->get_input('action') != 'update_home') {
@@ -1039,24 +976,15 @@ function home_update() {
 	admin_redirect('index.php?module=config-plugins');
 }
 
-function home_is_navman_active() {
-	global $cache;
-	$plugins = $cache->read('plugins');
-	if (!empty($plugins['active']) &&	in_array('nav_man', $plugins['active'], true)	) {
-		return true;
-	}
-	return false;
-}
-function home_close_cursors (){
-	global $db;
-	if ($db instanceof DB_SQLite) {
-		foreach ($db->query_objects as $query) {
-			if ($query instanceof PDOStatement) {
-				$query->closeCursor();
-			}
-		}
-	}
-}
+
+/***********************************************************************
+ *
+ * 05 - DATABASE SCHEMA MANAGEMENT
+ *
+ * Site Pages schema comparison, validation and application.
+ *
+ ***********************************************************************/
+
 function home_update_tables($section, $current_section){
 	$db_type = rtrim(HOME_DB->type, "i");
 	
@@ -1125,6 +1053,133 @@ function home_update_tables($section, $current_section){
 	home_validate_table_changes($changes);
 	home_apply_table_changes($changes);
 	// no return required
+}
+
+function home_validate_table_changes($changes){
+	switch (HOME_DB->type){
+		case "mysql":
+		case "mysqli":
+			$key_pattern = '/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i';
+			break;
+
+		case "pgsql":
+			$key_pattern = '/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i';
+			break;
+
+		case "sqlite":
+			$key_pattern = '/^UNIQUE\s*\(/i';
+			break;
+
+		default:
+			throw new RuntimeException(
+				"Unsupported database type"
+			);
+	}
+
+	foreach ($changes as $table => $change){
+		// No primary key changes
+		if (isset($change['removed']['id']) ||
+			isset($change['modified']['id'])){
+			throw new RuntimeException(
+				"Changes to the primary key column in {$table} are not supported"
+			);
+		}
+
+		$changed_keys = array_merge(
+			$change['added_keys'],
+			$change['removed_keys']
+		);
+		$changed_fields = array_merge(
+			$change['added'],
+			$change['modified']
+		);
+		foreach ($changed_keys as $key){
+			if (preg_match('/\bPRIMARY\s+KEY\b/i', $key)){
+				throw new RuntimeException(
+					"Primary key changes in {$table} are not supported"
+				);
+			}
+			if (!preg_match($key_pattern, $key)){
+				throw new RuntimeException(
+					"Unsupported key definition in {$table}: {$key}"
+				);
+			}
+		}
+		foreach ($changed_fields as $field => $definition){
+			if (preg_match('/\bPRIMARY\s+KEY\b/i', $definition)){
+				throw new RuntimeException(
+					"Primary key definition changes in {$table}.{$field} are not supported"
+				);
+			}
+		}
+		// No table option changes
+		if ($change['options_changed']){
+			throw new RuntimeException(
+				"Table option changes in {$table} are not supported"
+			);
+		}
+	}
+}
+function home_validate_column_changes($table, $current_fields, $new_fields){
+	// Validate column definition changes
+	home_debug("entering  home_validate_column_changes {$table}");
+	$protected_keywords = array(
+		'UNIQUE',
+		'PRIMARY\s+KEY',
+		'AUTO_INCREMENT',
+		'AUTOINCREMENT',
+		'SERIAL',
+		'BIGSERIAL',
+		'SMALLSERIAL'
+	);
+
+	$unsupported_keywords = array(
+		'CHECK',
+		'REFERENCES',
+		'FOREIGN\s+KEY',
+		'CONSTRAINT',
+		'GENERATED',
+		'COLLATE',
+		'CHARACTER\s+SET',
+		'ON\s+UPDATE',
+		'IDENTITY',
+		'VIRTUAL',
+		'STORED'
+	);
+	$fields = array_unique(array_merge(array_keys($current_fields), array_keys($new_fields)));
+
+	foreach ($fields as $field){
+		$current_definition = $current_fields[$field] ?? '';
+		$new_definition = $new_fields[$field] ?? '';
+	
+		// Skip unchanged columns
+		if ($current_definition === $new_definition){
+			continue;
+		}
+
+		// Remove quoted string values before keyword validation
+		$current_definition = preg_replace("/'(?:''|[^'])*'/", '', $current_definition);
+		$new_definition = preg_replace("/'(?:''|[^'])*'/", '', $new_definition);
+		// Check protected keywords
+		foreach ($protected_keywords as $keyword){
+			$pattern = '/\b'.$keyword.'\b/i';
+			$current_match = (bool)preg_match($pattern, $current_definition);
+			$new_match = (bool)preg_match($pattern, $new_definition);
+
+			if ($current_match !== $new_match){
+				throw new RuntimeException("Changes to {$keyword} in {$table}.{$field} are not supported");
+			}
+		}
+
+		// Check unsupported keywords
+		foreach ($unsupported_keywords as $keyword){
+			$pattern = '/\b'.$keyword.'\b/i';
+
+			if (preg_match($pattern, $current_definition) || preg_match($pattern, $new_definition)){
+				throw new RuntimeException("Changes involving {$keyword} in {$table}.{$field} are not supported");
+			}
+		}
+	}
 }
 
 function home_apply_table_changes($changes){
@@ -1268,6 +1323,318 @@ function home_apply_table_changes($changes){
 	}
 }
 
+
+/***********************************************************************
+ *
+ * 06 - MIGRATION MANAGEMENT
+ *
+ * Loading version-specific migration routines.
+ *
+ ***********************************************************************/
+
+function home_load_migrations(){
+	$file = __DIR__.'/home/migrate.php';
+
+	if (is_file($file)){
+		require_once $file;
+	}
+}
+
+/***********************************************************************
+ *
+ * 07 - INSTALLATION INTEGRITY
+ *
+ * Installation detection, integrity checks and damage reporting.
+ *
+ ***********************************************************************/
+
+function home_has_installation(){
+	if (isset(HOME_MYBB->settings['home_disable'])){
+		return true;
+	}
+
+	$tables = array(
+		'pages_resources',
+		'pages_pages',
+		'pages_blocks',
+		'pages_layout'
+	);
+
+	foreach ($tables as $table){
+		if (HOME_DB->table_exists($table)){
+			return true;
+		}
+	}
+
+	return false;
+}
+
+function home_validate_required_tables($section, $current_section){
+	foreach ($section as $key => $table){
+		if (isset($current_section[$key]) && !HOME_DB->table_exists($table['name'])){
+			throw new RuntimeException("Required table {$table['name']} is missing. Please restore your Site Pages database tables from a known good backup.");
+		}
+	}
+}
+
+function home_check_integrity(array $current_data): array {
+	$errors = array();
+
+	foreach ($current_data['tables'] as $table){
+		if (!HOME_DB->table_exists($table['name'])){
+			$errors['missing_tables'][] = $table['name'];
+		}
+	}
+
+	return $errors;
+}
+
+function home_set_damage_state(bool $damaged): int {
+	if (isset(HOME_MYBB->settings['home_disable'])){
+		$state = (int)HOME_MYBB->settings['home_disable'];
+	}
+	else {
+		// Setting missing from cache, check the database.
+		$query = HOME_DB->simple_select('settings', 'value', "name='home_disable'");
+		$setting = HOME_DB->fetch_array($query);
+		HOME_DB->free_result($query);
+		if (!$setting){
+			// Setting genuinely missing.
+		}
+		else {
+			$state = (int)$setting['value'];
+			rebuild_settings();
+		}
+	}
+	$new_state = $state;
+	if ($damaged){
+		$new_state |= HOME_DAMAGED;
+	}
+	else {
+		$new_state &= ~HOME_DAMAGED;
+	}
+
+	if ($new_state !== $state){
+		HOME_DB->update_query('settings', array('value' => $new_state), "name='home_disable'");
+		rebuild_settings();
+	}
+
+	return $new_state;
+}
+function home_install_failure(array $errors, int $state){
+	//
+	home_debug($errors);
+	$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
+		if(isset($errors['missing_tables'])){
+			$content .= '<p><strong>Missing Tables</strong></p><ul>';
+			foreach ($errors['missing_tables'] as $missing){
+				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
+			}
+			$content .="</ul>";
+		}
+		if (isset($errors['resource_errors'])){
+			$content .= '<p><strong>Resource Errors</strong></p><ul>';
+			foreach ($errors['resource_errors'] as $error){
+				$content .= '<li>'.htmlspecialchars_uni($error).'</li>';
+			}
+			$content .= '</ul>';
+		}
+		$content .= '<hr />';
+		$content .= '<p><strong>Recommended Action</strong></p>';
+		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
+		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
+		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
+		if ($state & HOME_DISABLED){
+			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
+			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
+		}
+		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
+		echo '<div class="modal-content">';
+		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
+		echo '</div></div>';
+}
+function home_is_operational(): bool {
+	return isset(HOME_MYBB->settings['home_disable']) && (string)HOME_MYBB->settings['home_disable'] === '0';
+}
+
+function home_is_active(): bool {
+	$plugins_cache = HOME_CACHE->read('plugins');
+	return isset($plugins_cache['active']['home']);
+}
+
+
+/***********************************************************************
+ *
+ * 08 - SETTINGS MANAGEMENT
+ *
+ * Settings installation, control recovery and settings change hook.
+ *
+ ***********************************************************************/
+
+function home_create_settings_group(){
+	$group_data = array(
+		'name'			=> 'home',
+		'title'			=> 'Site Pages',
+		'description'	=> 'Settings for the Site Pages plugin.',
+		'disporder'		=> 1,
+		'isdefault'		=> 0
+	);
+
+	$query = HOME_DB->simple_select('settinggroups', 'gid', "name='home'");
+	$gid = (int) HOME_DB->fetch_field($query, 'gid');
+	HOME_DB->free_result($query);
+
+	if (!$gid){
+		$gid = (int) HOME_DB->insert_query('settinggroups', $group_data);
+	}
+	else {
+		HOME_DB->update_query('settinggroups', $group_data, "gid='{$gid}'");
+	}
+
+	return $gid;
+}
+
+function home_install_settings(array $settings, int $gid = 0){
+	foreach ($settings as $setting){
+		$name = HOME_DB->escape_string($setting['name']);
+
+		// home_disable must remain hidden.
+		if ($setting['name'] === 'home_disable'){
+			$setting['gid'] = 0;
+			$setting['value'] = (string) HOME_DISABLED;
+		}
+		else {
+			$setting['gid'] = $gid;
+		}
+
+		$insert_data = array(
+			'name'			=> $name,
+			'title'			=> HOME_DB->escape_string($setting['title']),
+			'description'	=> HOME_DB->escape_string($setting['description']),
+			'optionscode'	=> HOME_DB->escape_string($setting['optionscode']),
+			'value'			=> HOME_DB->escape_string($setting['value']),
+			'disporder'		=> (int) $setting['disporder'],
+			'gid'			=> (int) $setting['gid']
+		);
+
+		$query = HOME_DB->simple_select('settings', 'sid', "name='{$name}'");
+		$sid = (int) HOME_DB->fetch_field($query, 'sid');
+		HOME_DB->free_result($query);
+
+		if ($sid){
+			// Preserve the existing setting value.
+			unset($insert_data['value']);
+			HOME_DB->update_query('settings', $insert_data, "sid='{$sid}'");
+		}
+		else {
+			HOME_DB->insert_query('settings', $insert_data);
+		}
+	}
+}
+
+function home_recover_control_setting(): int {
+	$query = HOME_DB->simple_select('settings', 'sid, value', "name='home_disable'", array('order_by' => 'sid', 'order_dir' => 'ASC'));
+	$settings = array();
+
+	while ($record = HOME_DB->fetch_array($query)){
+		$settings[] = $record;
+	}
+
+	HOME_DB->free_result($query);
+
+	$setting = $settings[0] ?? false;
+
+	if (count($settings) > 1){
+		$sid = (int)$setting['sid'];
+		$state = home_is_active() ? 0 : HOME_DISABLED;
+		$state |= HOME_DAMAGED;
+		HOME_DB->delete_query('settings', "name='home_disable' AND sid!={$sid}");
+		HOME_DB->update_query('settings', array('value' => (string)$state), "sid={$sid}");
+		rebuild_settings();
+		return $state;
+	}
+
+	if ($setting){
+		if (!in_array((string)$setting['value'], array('0', '1', '2', '3'), true)){
+			// Reconstruct the invalid control state.
+			$state = home_is_active() ? 0 : HOME_DISABLED;
+			$state |= HOME_DAMAGED;
+			HOME_DB->update_query('settings', array('value' => (string)$state), "name='home_disable'");
+			rebuild_settings();
+			return $state;
+		}
+
+		$state = (int)$setting['value'];
+		$new_state = $state;
+		if (home_is_active()){
+			$new_state &= ~HOME_DISABLED;
+		}
+		else {
+			$new_state |= HOME_DISABLED;
+		}
+
+		if ($new_state !== $state){
+			HOME_DB->update_query('settings', array('value' => (string)$new_state), "name='home_disable'");
+			rebuild_settings();
+			return $new_state;
+		}
+		if (!isset(HOME_MYBB->settings['home_disable']) || (string)HOME_MYBB->settings['home_disable'] !== (string)$setting['value']){
+			rebuild_settings();
+		}
+
+		return $state;
+	}
+
+	$state = home_is_active() ? 0 : HOME_DISABLED;
+	$state |= HOME_DAMAGED;
+
+	$setting = array(
+		'name' => 'home_disable',
+		'title' => 'Site Pages Control State',
+		'description' => 'Internal Site Pages activation and integrity state.',
+		'optionscode' => 'text',
+		'value' => (string)$state,
+		'disporder' => 0,
+		'gid' => 0
+	);
+
+	HOME_DB->insert_query('settings', $setting);
+	rebuild_settings();
+
+	return $state;
+}
+
+function home_reload() {
+	global $mybb,$db,$lang;
+	$query = $db->simple_select('settinggroups', 'gid', "name='home'");
+	$gid = $db->fetch_field($query, 'gid');
+	if ($mybb->get_input('gid', MyBB::INPUT_INT) == $gid && $mybb->request_method == "post") {
+		flash_message("Settings have been successfully updated.", 'success');
+		admin_redirect("index.php?module=pages/info&update=true");
+	}
+}
+
+
+
+
+/***********************************************************************
+ *
+ * 09 - MYBB TOOLBOX
+ *
+ * Cross-database compatibility helpers and schema operations.
+ *
+ ***********************************************************************/
+
+function home_close_cursors (){
+	global $db;
+	if ($db instanceof DB_SQLite) {
+		foreach ($db->query_objects as $query) {
+			if ($query instanceof PDOStatement) {
+				$query->closeCursor();
+			}
+		}
+	}
+}
 function home_index_exists($table, $index){
 	$table_sql = HOME_DB->escape_string(TABLE_PREFIX.$table);
 	$index_sql = HOME_DB->escape_string($index);
@@ -1620,152 +1987,14 @@ function home_pgsql_constraint_exists($table, $constraint){
 
 	return HOME_DB->num_rows($query) > 0;
 }
-function home_validate_table_changes($changes){
-	switch (HOME_DB->type){
-		case "mysql":
-		case "mysqli":
-			$key_pattern = '/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i';
-			break;
 
-		case "pgsql":
-			$key_pattern = '/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i';
-			break;
-
-		case "sqlite":
-			$key_pattern = '/^UNIQUE\s*\(/i';
-			break;
-
-		default:
-			throw new RuntimeException(
-				"Unsupported database type"
-			);
-	}
-
-	foreach ($changes as $table => $change){
-		// No primary key changes
-		if (isset($change['removed']['id']) ||
-			isset($change['modified']['id'])){
-			throw new RuntimeException(
-				"Changes to the primary key column in {$table} are not supported"
-			);
-		}
-
-		$changed_keys = array_merge(
-			$change['added_keys'],
-			$change['removed_keys']
-		);
-		$changed_fields = array_merge(
-			$change['added'],
-			$change['modified']
-		);
-		foreach ($changed_keys as $key){
-			if (preg_match('/\bPRIMARY\s+KEY\b/i', $key)){
-				throw new RuntimeException(
-					"Primary key changes in {$table} are not supported"
-				);
-			}
-			if (!preg_match($key_pattern, $key)){
-				throw new RuntimeException(
-					"Unsupported key definition in {$table}: {$key}"
-				);
-			}
-		}
-		foreach ($changed_fields as $field => $definition){
-			if (preg_match('/\bPRIMARY\s+KEY\b/i', $definition)){
-				throw new RuntimeException(
-					"Primary key definition changes in {$table}.{$field} are not supported"
-				);
-			}
-		}
-		// No table option changes
-		if ($change['options_changed']){
-			throw new RuntimeException(
-				"Table option changes in {$table} are not supported"
-			);
-		}
-	}
-}
-function home_validate_column_changes($table, $current_fields, $new_fields){
-	// Validate column definition changes
-	home_debug("entering  home_validate_column_changes {$table}");
-	$protected_keywords = array(
-		'UNIQUE',
-		'PRIMARY\s+KEY',
-		'AUTO_INCREMENT',
-		'AUTOINCREMENT',
-		'SERIAL',
-		'BIGSERIAL',
-		'SMALLSERIAL'
-	);
-
-	$unsupported_keywords = array(
-		'CHECK',
-		'REFERENCES',
-		'FOREIGN\s+KEY',
-		'CONSTRAINT',
-		'GENERATED',
-		'COLLATE',
-		'CHARACTER\s+SET',
-		'ON\s+UPDATE',
-		'IDENTITY',
-		'VIRTUAL',
-		'STORED'
-	);
-	$fields = array_unique(array_merge(array_keys($current_fields), array_keys($new_fields)));
-
-	foreach ($fields as $field){
-		$current_definition = $current_fields[$field] ?? '';
-		$new_definition = $new_fields[$field] ?? '';
-	
-		// Skip unchanged columns
-		if ($current_definition === $new_definition){
-			continue;
-		}
-
-		// Remove quoted string values before keyword validation
-		$current_definition = preg_replace("/'(?:''|[^'])*'/", '', $current_definition);
-		$new_definition = preg_replace("/'(?:''|[^'])*'/", '', $new_definition);
-		// Check protected keywords
-		foreach ($protected_keywords as $keyword){
-			$pattern = '/\b'.$keyword.'\b/i';
-			$current_match = (bool)preg_match($pattern, $current_definition);
-			$new_match = (bool)preg_match($pattern, $new_definition);
-
-			if ($current_match !== $new_match){
-				throw new RuntimeException("Changes to {$keyword} in {$table}.{$field} are not supported");
-			}
-		}
-
-		// Check unsupported keywords
-		foreach ($unsupported_keywords as $keyword){
-			$pattern = '/\b'.$keyword.'\b/i';
-
-			if (preg_match($pattern, $current_definition) || preg_match($pattern, $new_definition)){
-				throw new RuntimeException("Changes involving {$keyword} in {$table}.{$field} are not supported");
-			}
-		}
-	}
-}
-
-function home_validate_required_tables($section, $current_section){
-	foreach ($section as $key => $table){
-		if (isset($current_section[$key]) && !HOME_DB->table_exists($table['name'])){
-			throw new RuntimeException("Required table {$table['name']} is missing. Please restore your Site Pages database tables from a known good backup.");
-		}
-	}
-}
-
-function home_check_integrity(array $current_data): array {
-	$errors = array();
-
-	foreach ($current_data['tables'] as $table){
-		if (!HOME_DB->table_exists($table['name'])){
-			$errors['missing_tables'][] = $table['name'];
-		}
-	}
-
-	return $errors;
-}
+/***********************************************************************
+ *
+ * 10 - ACP INTEGRATION
+ *
+ * Administration assets and modal generation.
+ *
+ ***********************************************************************/
 
 function home_load_acp_assets(){
 	global $page;
@@ -1789,283 +2018,178 @@ function home_generate_modal($title, $content, $close_function){
 		</div>
 	";
 }
-function home_set_damage_state(bool $damaged): int {
-	if (isset(HOME_MYBB->settings['home_disable'])){
-		$state = (int)HOME_MYBB->settings['home_disable'];
-	}
-	else {
-		// Setting missing from cache, check the database.
-		$query = HOME_DB->simple_select('settings', 'value', "name='home_disable'");
-		$setting = HOME_DB->fetch_array($query);
-		HOME_DB->free_result($query);
-		if (!$setting){
-			// Setting genuinely missing.
-		}
-		else {
-			$state = (int)$setting['value'];
-			rebuild_settings();
-		}
-	}
-	$new_state = $state;
-	if ($damaged){
-		$new_state |= HOME_DAMAGED;
-	}
-	else {
-		$new_state &= ~HOME_DAMAGED;
+
+/***********************************************************************
+ *
+ * 11 - FRONTEND AND ENDPOINT INTEGRATION
+ *
+ * Breadcrumb manipulation and online activity.
+ *
+ ***********************************************************************/
+
+function home_mangle_nav() {
+	global $mybb, $navbits, $home_codename;
+	 if(home_is_navman_active()){
+		  return;
+	 }
+	$home_url = trim($mybb->settings["{$home_codename}_home_page"]);
+
+	if ($home_url === '') {
+		$home_url = $mybb->settings['bburl'].'/index.php';
 	}
 
-	if ($new_state !== $state){
-		HOME_DB->update_query('settings', array('value' => $new_state), "name='home_disable'");
-		rebuild_settings();
-	}
+	$home_hide_breadcrumb = (int) $mybb->settings["{$home_codename}_home_hide_breadcrumb"];
+	$home_title = $mybb->settings["{$home_codename}_home_title"];
+	$forum_title = $mybb->settings["{$home_codename}_forum_title"];
 
-	return $new_state;
-}
-function home_install_failure(array $errors, int $state){
-	//
-	home_debug($errors);
-	$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
-		if(isset($errors['missing_tables'])){
-			$content .= '<p><strong>Missing Tables</strong></p><ul>';
-			foreach ($errors['missing_tables'] as $missing){
-				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
-			}
-			$content .="</ul>";
-		}
-		if (isset($errors['resource_errors'])){
-			$content .= '<p><strong>Resource Errors</strong></p><ul>';
-			foreach ($errors['resource_errors'] as $error){
-				$content .= '<li>'.htmlspecialchars_uni($error).'</li>';
-			}
-			$content .= '</ul>';
-		}
-		$content .= '<hr />';
-		$content .= '<p><strong>Recommended Action</strong></p>';
-		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
-		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
-		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
-		if ($state & HOME_DISABLED){
-			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
-			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
-		}
-		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
-		echo '<div class="modal-content">';
-		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
-		echo '</div></div>';
-}
-function home_required_sections(){
-	// Existing required sections array returned here.
-	 return array(
-			'tables' => array('name', 'mysql', 'pgsql', 'sqlite'),
-			'templates' => array('name', 'content'),
-			'css' => array('name', 'content'),
-			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
-			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
-			'layouts' => array('page', 'block', 'zone', 'display_order')
-		);
-}
+	$home_parts = parse_url($home_url);
+	$home_path = $home_parts['path'] ?? '';
+	$home_query = $home_parts['query'] ?? '';
+	$home_script = basename($home_path);
 
-function home_validate_required_table_definitions(array $tables){
-	$required_tables = array(
-		'resources' => 'pages_resources',
-		'pages' => 'pages_pages',
-		'blocks' => 'pages_blocks',
-		'layout' => 'pages_layout'
+	$home_host = $home_parts['host'] ?? '';
+	$forum_host = parse_url($mybb->settings['bburl'], PHP_URL_HOST);
+
+	$is_local_home = empty($home_host) || strcasecmp($home_host, $forum_host) === 0;
+	$is_home = $is_local_home && $home_script === THIS_SCRIPT;
+
+	$tmp_navbits = $navbits;
+
+	$home_scripts = array_map(
+		'trim',
+		explode(',', $mybb->settings["{$home_codename}_files"])
 	);
 
-	foreach ($required_tables as $key => $name){
-		if (!isset($tables[$key])){
-			throw new RuntimeException("Site Pages: Missing required table definition: {$name}");
-		}
+	array_splice($navbits, 0);
 
-		if (($tables[$key]['name'] ?? '') !== $name){
-			throw new RuntimeException("Site Pages: Incorrect table name for resource: {$key}");
-		}
+	if (
+		$is_home &&
+		$home_query === ($_SERVER['QUERY_STRING'] ?? '') &&
+		$home_hide_breadcrumb
+	) {
+		return;
 	}
-	$table_names = array();
-
-	foreach ($tables as $key => $table){
-		$name = $table['name'];
-
-		if (!is_string($name) || !preg_match('/^pages_[a-z0-9_]+$/D', $name)){
-			throw new RuntimeException("Site Pages: Invalid table name for resource: {$key}");
-		}
-
-		if (isset($table_names[$name])){
-			throw new RuntimeException("Site Pages: Duplicate table name: {$name}");
-		}
-
-		$table_names[$name] = true;
-	}
+	if ($is_home) {
+	$navbits[0]['name'] = $home_title;
+	$navbits[0]['url'] = $home_url;
+	return;
 }
-
-function home_create_settings_group(){
-	$group_data = array(
-		'name'			=> 'home',
-		'title'			=> 'Site Pages',
-		'description'	=> 'Settings for the Site Pages plugin.',
-		'disporder'		=> 1,
-		'isdefault'		=> 0
-	);
-
-	$query = HOME_DB->simple_select('settinggroups', 'gid', "name='home'");
-	$gid = (int) HOME_DB->fetch_field($query, 'gid');
-	HOME_DB->free_result($query);
-
-	if (!$gid){
-		$gid = (int) HOME_DB->insert_query('settinggroups', $group_data);
+	if (in_array(THIS_SCRIPT, $home_scripts, true)) {
+		unset($tmp_navbits[0]);
 	}
 	else {
-		HOME_DB->update_query('settinggroups', $group_data, "gid='{$gid}'");
+		$tmp_navbits[0]['name'] = $forum_title;
 	}
 
-	return $gid;
-}
+	$navbits[0]['name'] = $home_title;
+	$navbits[0]['url'] = $home_url;
 
-function home_install_settings(array $settings, int $gid = 0){
-	foreach ($settings as $setting){
-		$name = HOME_DB->escape_string($setting['name']);
-
-		// home_disable must remain hidden.
-		if ($setting['name'] === 'home_disable'){
-			$setting['gid'] = 0;
-			$setting['value'] = (string) HOME_DISABLED;
-		}
-		else {
-			$setting['gid'] = $gid;
-		}
-
-		$insert_data = array(
-			'name'			=> $name,
-			'title'			=> HOME_DB->escape_string($setting['title']),
-			'description'	=> HOME_DB->escape_string($setting['description']),
-			'optionscode'	=> HOME_DB->escape_string($setting['optionscode']),
-			'value'			=> HOME_DB->escape_string($setting['value']),
-			'disporder'		=> (int) $setting['disporder'],
-			'gid'			=> (int) $setting['gid']
-		);
-
-		$query = HOME_DB->simple_select('settings', 'sid', "name='{$name}'");
-		$sid = (int) HOME_DB->fetch_field($query, 'sid');
-		HOME_DB->free_result($query);
-
-		if ($sid){
-			// Preserve the existing setting value.
-			unset($insert_data['value']);
-			HOME_DB->update_query('settings', $insert_data, "sid='{$sid}'");
-		}
-		else {
-			HOME_DB->insert_query('settings', $insert_data);
-		}
+	foreach ($tmp_navbits as $navbit) {
+		$navbits[] = $navbit;
 	}
 }
 
-function home_has_installation(){
-	if (isset(HOME_MYBB->settings['home_disable'])){
+function home_is_navman_active() {
+	global $cache;
+	$plugins = $cache->read('plugins');
+	if (!empty($plugins['active']) &&	in_array('nav_man', $plugins['active'], true)	) {
 		return true;
 	}
-
-	$tables = array(
-		'pages_resources',
-		'pages_pages',
-		'pages_blocks',
-		'pages_layout'
-	);
-
-	foreach ($tables as $table){
-		if (HOME_DB->table_exists($table)){
-			return true;
-		}
-	}
-
 	return false;
 }
+function home_online_activity(&$pluginargs) {
+	global $lang;
 
-function home_is_operational(): bool {
-	return isset(HOME_MYBB->settings['home_disable']) && (string)HOME_MYBB->settings['home_disable'] === '0';
+	// 1. Safely capture the user's raw location string track
+	$current_location = !empty($pluginargs['user_activity']['location']) ? $pluginargs['user_activity']['location'] : '';
+
+	// 2. Check if the user is on home.php
+	if (strpos($current_location, 'home.php') !== false) {
+		// 3. Match 'page=some-text' dynamically using a regular expression
+		if (preg_match('/page=([a-zA-Z0-9_\-]+)/', $current_location, $matches)) {
+			$page_key = $matches[1]; // e.g., 'online-games' or 'some-text'
+
+			// Convert 'some-text' or 'my_custom_page' into 'Some Text' or 'My Custom Page'
+			$friendly_name = ucwords(str_replace(['-', '_'], ' ', $page_key));
+
+			// Set the dynamic output string location cleanly
+			$pluginargs['location_name'] = "Viewing <a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
+		} else {
+			// Default Fallback: Just plain home.php
+			if (!isset($lang->viewing_home)) {
+				$lang->viewing_home = "Viewing <a href=\"home.php\">Home</a>";
+			}
+			$pluginargs['location_name'] = $lang->viewing_home;
+		}
+	}
 }
 
-function home_is_active(): bool {
-	$plugins_cache = HOME_CACHE->read('plugins');
-	return isset($plugins_cache['active']['home']);
+
+
+/***********************************************************************
+ *
+ * 12 - GENERAL UTILITIES
+ *
+ * Filesystem and debugging helpers.
+ *
+ ***********************************************************************/
+
+function home_recursive_rmdir($dir) {
+	if (is_link($dir)) {
+		return unlink($dir);
+	}
+
+	if (!is_dir($dir)) {
+		return !file_exists($dir);
+	}
+
+	$objects = scandir($dir);
+
+	if ($objects === false) {
+		error_log("Site Pages: Unable to scan directory: {$dir}");
+		return false;
+	}
+
+	$success = true;
+
+	foreach ($objects as $object) {
+		if ($object === '.' || $object === '..') {
+			continue;
+		}
+
+		$path = $dir . DIRECTORY_SEPARATOR . $object;
+
+		if (is_dir($path) && !is_link($path)) {
+			if (!home_recursive_rmdir($path)) {
+				$success = false;
+			}
+		} else {
+			if (!unlink($path)) {
+				error_log("Site Pages: Unable to delete file: {$path}");
+				$success = false;
+			}
+		}
+	}
+
+	if ($success && !rmdir($dir)) {
+		error_log("Site Pages: Unable to remove directory: {$dir}");
+		$success = false;
+	}
+
+	return $success;
 }
 
-function home_recover_control_setting(): int {
-	$query = HOME_DB->simple_select('settings', 'sid, value', "name='home_disable'", array('order_by' => 'sid', 'order_dir' => 'ASC'));
-	$settings = array();
 
-	while ($record = HOME_DB->fetch_array($query)){
-		$settings[] = $record;
-	}
+ 
+function home_debug($message) {
+	$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2);
 
-	HOME_DB->free_result($query);
+	$caller = isset($trace[1]['function'])
+		? $trace[1]['function']
+		: 'Unknown';
 
-	$setting = $settings[0] ?? false;
-
-	if (count($settings) > 1){
-		$sid = (int)$setting['sid'];
-		$state = home_is_active() ? 0 : HOME_DISABLED;
-		$state |= HOME_DAMAGED;
-		HOME_DB->delete_query('settings', "name='home_disable' AND sid!={$sid}");
-		HOME_DB->update_query('settings', array('value' => (string)$state), "sid={$sid}");
-		rebuild_settings();
-		return $state;
-	}
-
-	if ($setting){
-		if (!in_array((string)$setting['value'], array('0', '1', '2', '3'), true)){
-			// Reconstruct the invalid control state.
-			$state = home_is_active() ? 0 : HOME_DISABLED;
-			$state |= HOME_DAMAGED;
-			HOME_DB->update_query('settings', array('value' => (string)$state), "name='home_disable'");
-			rebuild_settings();
-			return $state;
-		}
-
-		$state = (int)$setting['value'];
-		$new_state = $state;
-		if (home_is_active()){
-			$new_state &= ~HOME_DISABLED;
-		}
-		else {
-			$new_state |= HOME_DISABLED;
-		}
-
-		if ($new_state !== $state){
-			HOME_DB->update_query('settings', array('value' => (string)$new_state), "name='home_disable'");
-			rebuild_settings();
-			return $new_state;
-		}
-		if (!isset(HOME_MYBB->settings['home_disable']) || (string)HOME_MYBB->settings['home_disable'] !== (string)$setting['value']){
-			rebuild_settings();
-		}
-
-		return $state;
-	}
-
-	$state = home_is_active() ? 0 : HOME_DISABLED;
-	$state |= HOME_DAMAGED;
-
-	$setting = array(
-		'name' => 'home_disable',
-		'title' => 'Site Pages Control State',
-		'description' => 'Internal Site Pages activation and integrity state.',
-		'optionscode' => 'text',
-		'value' => (string)$state,
-		'disporder' => 0,
-		'gid' => 0
+	error_log(
+		'Site Pages [' . $caller . ']: ' . print_r($message, true)
 	);
-
-	HOME_DB->insert_query('settings', $setting);
-	rebuild_settings();
-
-	return $state;
 }
 
-function home_load_migrations(){
-	$file = __DIR__.'/home/migrate.php';
-
-	if (is_file($file)){
-		require_once $file;
-	}
-}
