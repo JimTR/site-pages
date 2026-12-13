@@ -444,6 +444,12 @@ function home_install($data = array(),$current_data = array()) {
 			home_install_settings($data['settings']);
 			rebuild_settings();
 		}
+		else {
+			home_load_migrations();
+			if (function_exists('home_migrate_001')){
+				home_migrate_001();
+			}
+		}
 		$db->update_query(
 			'pages_resources',
 			array(	'active' => 0),
@@ -643,7 +649,7 @@ function home_uninstall() {
 
 	// Remove plugin setting group.
 	$db->delete_query('settinggroups', "name='home'");
-
+	rebuild_settings();
 	$admin_dir = rtrim(MYBB_ADMIN_DIR, '/\\') . DIRECTORY_SEPARATOR;
 	$root_dir = rtrim(MYBB_ROOT, '/\\') . DIRECTORY_SEPARATOR;
 
@@ -2192,4 +2198,3 @@ function home_debug($message) {
 		'Site Pages [' . $caller . ']: ' . print_r($message, true)
 	);
 }
-
