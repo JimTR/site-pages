@@ -20,6 +20,7 @@
  * MA 02110-1301, USA.
  * 
  * 
+ */
 
 /*
  * SECTION INDEX
@@ -45,7 +46,6 @@
  * Constants, direct access guard and hook registration.
  *
  ***********************************************************************/
- */
  ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
 define('HOME_MIN_PHP', '8.3.0');
