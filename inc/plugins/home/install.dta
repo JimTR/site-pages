@@ -131,6 +131,7 @@ $data['tables']['resources']['mysql'] = array(
 		'data' => 'LONGTEXT NOT NULL',
 		'version' => 'VARCHAR(50) NOT NULL DEFAULT \'\'',
 		'checksum' => 'CHAR(64) NOT NULL',
+		'migrations' => 'TEXT',
 		'dateline' => 'INT UNSIGNED NOT NULL',
 		'active' => 'TINYINT(1) NOT NULL DEFAULT 0'
 	),
@@ -150,6 +151,7 @@ $data['tables']['resources']['pgsql'] = array(
 		'data' => 'TEXT NOT NULL',
 		'version' => 'VARCHAR(50) NOT NULL DEFAULT \'\'',
 		'checksum' => 'CHAR(64) NOT NULL',
+		'migrations' => 'TEXT',
 		'dateline' => 'BIGINT NOT NULL',
 		'active' => 'SMALLINT NOT NULL DEFAULT 0'
 	),
@@ -168,6 +170,7 @@ $data['tables']['resources']['sqlite'] = array(
 		'data' => 'TEXT NOT NULL',
 		'version' => 'VARCHAR(50) NOT NULL DEFAULT \'\'',
 		'checksum' => 'CHAR(64) NOT NULL',
+		'migrations' => 'TEXT',
 		'dateline' => 'INTEGER NOT NULL',
 		'active' => 'INTEGER NOT NULL DEFAULT 0'
 	),
