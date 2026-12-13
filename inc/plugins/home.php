@@ -143,19 +143,19 @@ function home_install($data = array(),$current_data = array()) {
 							$update_data[$section] = $resources;
 							break;*/
 						case "settings":
-	$old_settings = $current_data[$section];
-	$new_settings = $resources;
+							$old_settings = $current_data[$section];
+							$new_settings = $resources;
 
-	unset($old_settings['home_disable'], $new_settings['home_disable']);
+							unset($old_settings['home_disable'], $new_settings['home_disable']);
 
-	if ($old_settings !== $new_settings){
-		throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
-	}
+						if ($old_settings !== $new_settings){
+							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
+						}
 
-	home_install_settings(array($resources['home_disable']), 0);
-	rebuild_settings();
-	$update_data[$section] = $resources;
-	break;
+					home_install_settings(array($resources['home_disable']), 0);
+					rebuild_settings();
+					$update_data[$section] = $resources;
+					break;
 					}
 				}
 				else {
@@ -2060,4 +2060,12 @@ function home_recover_control_setting(): int {
 	rebuild_settings();
 
 	return $state;
+}
+
+function home_load_migrations(){
+	$file = __DIR__.'/home/migrate.php';
+
+	if (is_file($file)){
+		require_once $file;
+	}
 }
