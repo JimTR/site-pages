@@ -440,9 +440,17 @@ function home_install($data = array(),$current_data = array()) {
 		// create the resources data
 		// no need for id as it is auto generated allows for perhaps more rows so you can rollback the data if required
 		// Install plugin settings.
+		$plugin_info = home_info();
+		$migration_status = array();
+
 		if ($install){
 			home_install_settings($data['settings']);
 			rebuild_settings();
+			$migration_status['000'] = array(
+				'status' => 'installed',
+				'dateline' => TIME_NOW,
+				'version' => $plugin_info['version']
+			);
 		}
 		else {
 			home_load_migrations();
@@ -464,6 +472,9 @@ function home_install($data = array(),$current_data = array()) {
 			'dateline' => TIME_NOW,
 			'active'   => 1
 		);
+		if ($install){
+			$insert_data['migrations'] = $db->escape_string(json_encode($migration_status, JSON_THROW_ON_ERROR));
+		}
 		$db->insert_query('pages_resources', $insert_data);
 	} 
 	catch (Throwable $e) {
@@ -1339,13 +1350,56 @@ function home_apply_table_changes($changes){
  ***********************************************************************/
 
 function home_load_migrations(){
+	home_debug("entering migration");
+	$migration = home_load_migration_status();
+	$migration['status']['001'] = array(
+		'status' => 'completed',
+		'dateline' => TIME_NOW
+	);
+	home_save_migration_status($migration['id'], $migration['status']);
+	home_debug(print_r(home_load_migration_status(), true));
 	$file = __DIR__.'/home/migrate.php';
-
+	
 	if (is_file($file)){
 		require_once $file;
 	}
+	
 }
 
+function home_load_migration_status(): array {
+	$query = HOME_DB->simple_select('pages_resources', 'id, migrations', "active='1'");
+
+	if (HOME_DB->num_rows($query) !== 1){
+		HOME_DB->free_result($query);
+		throw new RuntimeException('Site Pages: Unable to identify active migration journal.');
+	}
+
+	$record = HOME_DB->fetch_array($query);
+	HOME_DB->free_result($query);
+
+	$status = array();
+
+	if ($record['migrations'] !== null){
+		$status = json_decode($record['migrations'], true, 512, JSON_THROW_ON_ERROR);
+
+		if (!is_array($status)){
+			throw new RuntimeException('Site Pages: Invalid migration journal.');
+		}
+	}
+
+	return array(
+		'id' => (int)$record['id'],
+		'status' => $status
+	);
+}
+
+function home_save_migration_status(int $resource_id, array $status): void {
+	$json = json_encode((object)$status, JSON_THROW_ON_ERROR);
+	$data = array(
+		'migrations' => HOME_DB->escape_string($json)
+	);
+	HOME_DB->update_query('pages_resources', $data, "id='{$resource_id}' AND active='1'");
+}
 /***********************************************************************
  *
  * 07 - INSTALLATION INTEGRITY
