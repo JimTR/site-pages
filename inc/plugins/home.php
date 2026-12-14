@@ -453,29 +453,22 @@ function home_install($data = array(),$current_data = array()) {
 			);
 		}
 		else {
-			home_load_migrations();
-			if (function_exists('home_migrate_001')){
-				home_migrate_001();
-			}
+			$migration = home_load_migration_status();
+			$migration_status = $migration['status'];
+			home_debug(print_r($migration_status, true));
 		}
-		$db->update_query(
-			'pages_resources',
-			array(	'active' => 0),
-			"active='1'"
-		);
-		$plugin_info = home_info();
+		$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
+		HOME_DB->update_query('pages_resources', array('active' => 0), "active='1'");
 		$checksum = hash('sha256', $json);
 		$insert_data = array(
-			'data'     => $db->escape_string($json),
-			'checksum' => $db->escape_string($checksum),
-			'version'  => $db->escape_string($plugin_info['version']),
+			'data'     => HOME_DB->escape_string($json),
+			'checksum' => HOME_DB->escape_string($checksum),
+			'version'  => HOME_DB->escape_string($plugin_info['version']),
 			'dateline' => TIME_NOW,
-			'active'   => 1
+			'active'   => 1,
+			'migrations' => HOME_DB->escape_string($migration_json)
 		);
-		if ($install){
-			$insert_data['migrations'] = $db->escape_string(json_encode($migration_status, JSON_THROW_ON_ERROR));
-		}
-		$db->insert_query('pages_resources', $insert_data);
+		HOME_DB->insert_query('pages_resources', $insert_data);
 	} 
 	catch (Throwable $e) {
 		flash_message($e->getMessage(), 'error');
@@ -1350,20 +1343,11 @@ function home_apply_table_changes($changes){
  ***********************************************************************/
 
 function home_load_migrations(){
-	home_debug("entering migration");
-	$migration = home_load_migration_status();
-	$migration['status']['001'] = array(
-		'status' => 'completed',
-		'dateline' => TIME_NOW
-	);
-	home_save_migration_status($migration['id'], $migration['status']);
-	home_debug(print_r(home_load_migration_status(), true));
 	$file = __DIR__.'/home/migrate.php';
-	
+
 	if (is_file($file)){
 		require_once $file;
 	}
-	
 }
 
 function home_load_migration_status(): array {
