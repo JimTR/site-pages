@@ -1383,6 +1383,12 @@ function home_save_migration_status(int $resource_id, array $status): void {
 		'migrations' => HOME_DB->escape_string($json)
 	);
 	HOME_DB->update_query('pages_resources', $data, "id='{$resource_id}' AND active='1'");
+
+	$saved = home_load_migration_status();
+
+	if ($saved['id'] !== $resource_id || $saved['status'] !== $status){
+		throw new RuntimeException('Site Pages: Migration journal write verification failed.');
+	}
 }
 /***********************************************************************
  *

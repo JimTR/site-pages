@@ -27,8 +27,29 @@ function migrate_control(int $resource_id, array $status): array {
 			'function' => __NAMESPACE__.'\\migrate_004',
 			'version' => '1.06.15',
 			'description' => 'Test failure'
+		),
+		'005' => array(
+			'function' => __NAMESPACE__.'\\migrate_005',
+			'version' => '1.06.04',
+			'description' => 'Test failure'
+		),
+		'006' => array(
+			'function' => __NAMESPACE__.'\\migrate_006',
+			'version' => '1.06.03',
+			'description' => 'Test failure'
 		)
 	);
+	if (!isset($status['000']) || !is_array($status['000'])){
+		throw new \RuntimeException('Site Pages: Migration installation baseline is missing or invalid.');
+	}	
+
+	if (($status['000']['status'] ?? '') !== 'installed'){
+		throw new \RuntimeException('Site Pages: Invalid migration installation status.');
+	}
+
+	if (!isset($status['000']['version']) || !is_string($status['000']['version']) || trim($status['000']['version']) === ''){
+		throw new \RuntimeException('Site Pages: Invalid migration installation version.');
+	}
 	$installed_version = $status['000']['version'];
 	$current_version = home_info()['version'];
 	
@@ -82,5 +103,15 @@ function migrate_003(): bool {
 }
 function migrate_004(): bool {
 	home_debug('Migration 004 deliberately failing.');
+	return true;
+}
+
+function migrate_005(): bool {
+	home_debug('Test Journal write.');
+	return true;
+}
+
+function migrate_006(): bool {
+	home_debug('Test Journal write fail.');
 	return true;
 }
