@@ -454,8 +454,8 @@ function home_install($data = array(),$current_data = array()) {
 		}
 		else {
 			$migration = home_load_migration_status();
-			$migration_status = $migration['status'];
-			home_debug(print_r($migration_status, true));
+			home_load_migrations();
+			$migration_status = \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
 		}
 		$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
 		HOME_DB->update_query('pages_resources', array('active' => 0), "active='1'");
