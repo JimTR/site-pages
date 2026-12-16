@@ -153,6 +153,11 @@ function home_install($data = array(),$current_data = array()) {
 
 		if (!$install) {
 			home_validate_required_tables($data['tables'], $current_data['tables']);
+			$migration = home_load_migration_status();
+			home_load_migrations();
+			$migration_status = \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
+			$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
+			
 			foreach ($data as $section => $resources) {
 				if (!array_key_exists($section, $current_data)) {
 					home_debug("New section: {$section}");
@@ -186,7 +191,7 @@ function home_install($data = array(),$current_data = array()) {
 							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
 						}
 
-					home_install_settings(array($resources['home_disable']), 0);
+					home_install_settings(array($resources['home_disable']));
 					rebuild_settings();
 					$update_data[$section] = $resources;
 					break;
@@ -206,244 +211,194 @@ function home_install($data = array(),$current_data = array()) {
 		if ($json === false) {
 			throw new RuntimeException('Site Pages: Unable to encode resource data.');
 		}
-
-		// Create database tables.
-		foreach ($data['tables'] as $table) {
-			if (!$db->table_exists($table['name'])) {
-				// Create the table.
-				$schema = $table[$db_engine];
-				$definitions = array();
-				$quote = $db_engine === 'mysql' ? '`' : '"';
-
-				foreach ($schema['fields'] as $field => $definition) {
-					$definitions[] = $quote . $field . $quote . ' ' . $definition;
-				}
-				foreach ($schema['keys'] as $key_definition) {
-					$definitions[] = $key_definition;
-				}
-
-				$sql = 'CREATE TABLE ' . $quote . TABLE_PREFIX . $table['name'] . $quote .
-					" (\n" . implode(",\n", $definitions) . "\n)";
-				if ($schema['options'] !== '') {
-					$sql .= ' ' . $schema['options'];
-				}
-				$sql .= ';';
-				$db->write_query($sql);
-				// Create any additional indexes.
-				if (isset($table['indexes'][$db_engine])) {
-					foreach ($table['indexes'][$db_engine] as $index_sql) {
-						$db->write_query($index_sql);
+		if($install) {
+			// Create database tables. restrict to install only 
+			foreach ($data['tables'] as $table){
+					if (!HOME_DB->table_exists($table['name'])){
+						home_create_table($table);
 					}
+			}	
+
+			// Add sample data.
+			//blocks
+			foreach ($data['blocks'] as $block) {
+				$name = $db->escape_string($block['name']);
+				$query = $db->simple_select(
+					'pages_blocks',
+					'id',
+					"name='{$name}'"
+				);
+				$block_id = (int) $db->fetch_field($query, 'id');
+
+				if (!$block_id) {
+					$insert_data = array(
+						'name'       => $db->escape_string($block['name']),
+						'title'      => $db->escape_string($block['title']),
+						'show_title' => (int) $block['show_title'],
+						'content'    => $db->escape_string($block['content']),
+						'block'      => $db->escape_string($block['block']),
+						'enabled'    => (int) $block['enabled'],
+						'visible'    => $db->escape_string($block['visible'])
+					);
+
+					$db->insert_query('pages_blocks', $insert_data);
 				}
 			}
-		}
 
-		// Add sample data.
-		//blocks
-		foreach ($data['blocks'] as $block) {
-			$name = $db->escape_string($block['name']);
-			$query = $db->simple_select(
-				'pages_blocks',
-				'id',
-				"name='{$name}'"
-			);
-			$block_id = (int) $db->fetch_field($query, 'id');
+			// Add sample pages.
+			foreach ($data['pages'] as $page) {
+				$name = $db->escape_string($page['name']);
 
-			if (!$block_id) {
-				$insert_data = array(
-					'name'       => $db->escape_string($block['name']),
-					'title'      => $db->escape_string($block['title']),
-					'show_title' => (int) $block['show_title'],
-					'content'    => $db->escape_string($block['content']),
-					'block'      => $db->escape_string($block['block']),
-					'enabled'    => (int) $block['enabled'],
-					'visible'    => $db->escape_string($block['visible'])
-				);
+				$query = $db->simple_select('pages_pages','id',"name='{$name}'"	);
 
-				$db->insert_query('pages_blocks', $insert_data);
+				$page_id = (int) $db->fetch_field($query, 'id');
+
+				if (!$page_id) {
+					$insert_data = array(
+						'name'        => $db->escape_string($page['name']),
+						'title'       => $db->escape_string($page['title']),
+						'content'     => $db->escape_string($page['content']),
+						'php'         => $db->escape_string($page['php']),
+						'enabled'     => (int) $page['enabled'],
+						'php_enabled' => (int) $page['php_enabled'],
+						'show_blocks' => (int) $page['show_blocks'],
+						'visible'     => $db->escape_string($page['visible']),
+						'is_default'  => (int) $page['is_default']
+					);
+
+					$db->insert_query('pages_pages', $insert_data);
+				}
 			}
-		}
+			/* Insert layouts */
+			foreach ($data['layouts'] as $layout) {
+				// Find page ID using the page name.
+				$page = $db->escape_string($layout['page']);
+				$query = $db->simple_select('pages_pages','id',"name='{$page}'");
 
-		// Add sample pages.
-		foreach ($data['pages'] as $page) {
-			$name = $db->escape_string($page['name']);
+				$page_id = (int) $db->fetch_field($query, 'id');
+				if (!$page_id) {
+					throw new RuntimeException(
+						"Site Pages: Layout references a page that does not exist: {$page}"
+					);
+				}
 
-			$query = $db->simple_select(
-				'pages_pages',
-				'id',
-				"name='{$name}'"
-			);
+				// Find block ID using the block name.
+				$block = $db->escape_string($layout['block']);
 
-			$page_id = (int) $db->fetch_field($query, 'id');
+				$query = $db->simple_select('pages_blocks','id',"name='{$block}'"	);
 
-			if (!$page_id) {
-				$insert_data = array(
-					'name'        => $db->escape_string($page['name']),
-					'title'       => $db->escape_string($page['title']),
-					'content'     => $db->escape_string($page['content']),
-					'php'         => $db->escape_string($page['php']),
-					'enabled'     => (int) $page['enabled'],
-					'php_enabled' => (int) $page['php_enabled'],
-					'show_blocks' => (int) $page['show_blocks'],
-					'visible'     => $db->escape_string($page['visible']),
-					'is_default'  => (int) $page['is_default']
-				);
+				$block_id = (int) $db->fetch_field($query, 'id');
 
-				$db->insert_query('pages_pages', $insert_data);
+				if (!$block_id) {
+					throw new RuntimeException(
+						"Site Pages: Layout references a block that does not exist: {$block}"
+					);
+				}
+				// Get layout zone.
+				$zone = (int) $layout['zone'];
+				// Check whether this layout already exists.
+				$query = $db->simple_select('pages_layout','id',"page_id='{$page_id}' AND block_id='{$block_id}' AND zone='{$zone}'");
+
+				$layout_id = (int) $db->fetch_field($query, 'id');
+
+				if (!$layout_id) {
+					// Build insertion data.
+					$insert_data = array(
+						'page_id'       => $page_id,
+						'block_id'      => $block_id,
+						'zone'          => $zone,
+						'display_order' => (int) $layout['display_order']
+					);
+
+					$db->insert_query('pages_layout', $insert_data);
+				}
 			}
-		}
-		/* Insert layouts */
-		foreach ($data['layouts'] as $layout) {
-			// Find page ID using the page name.
-			$page = $db->escape_string($layout['page']);
-			$query = $db->simple_select(
-				'pages_pages',
-				'id',
-				"name='{$page}'"
+			// Create template group.
+			$template_group = array(
+				'prefix'    => 'sitepages',
+				'title'     => 'Site Pages',
+				'isdefault' => 1
 			);
-
-			$page_id = (int) $db->fetch_field($query, 'id');
-			if (!$page_id) {
-				throw new RuntimeException(
-					"Site Pages: Layout references a page that does not exist: {$page}"
-				);
-			}
-
-			// Find block ID using the block name.
-			$block = $db->escape_string($layout['block']);
-
 			$query = $db->simple_select(
-				'pages_blocks',
-				'id',
-				"name='{$block}'"
-			);
-
-			$block_id = (int) $db->fetch_field($query, 'id');
-
-			if (!$block_id) {
-				throw new RuntimeException(
-					"Site Pages: Layout references a block that does not exist: {$block}"
-				);
-			}
-			// Get layout zone.
-			$zone = (int) $layout['zone'];
-			// Check whether this layout already exists.
-			$query = $db->simple_select(
-				'pages_layout',
-				'id',
-				"page_id='{$page_id}' AND block_id='{$block_id}' AND zone='{$zone}'"
-			);
-
-			$layout_id = (int) $db->fetch_field($query, 'id');
-
-			if (!$layout_id) {
-				// Build insertion data.
-				$insert_data = array(
-					'page_id'       => $page_id,
-					'block_id'      => $block_id,
-					'zone'          => $zone,
-					'display_order' => (int) $layout['display_order']
-				);
-
-				$db->insert_query('pages_layout', $insert_data);
-			}
-		}
-		// Create template group.
-		$template_group = array(
-			'prefix'    => 'sitepages',
-			'title'     => 'Site Pages',
-			'isdefault' => 1
-		);
-		$query = $db->simple_select(
-			'templategroups',
-			'gid',
-			"prefix='sitepages'"
-		);
-
-		$gid = (int) $db->fetch_field($query, 'gid');
-		if (!$gid) {
-			$db->insert_query('templategroups', $template_group);
-		} else {
-			// Existing template group found.
-			$db->update_query(
 				'templategroups',
-				$template_group,
-				"gid='{$gid}'"
-			);
-		}
-		// Insert templates.
-		$datetime = TIME_NOW;
-		foreach ($data['templates'] as $template) {
-			$title = $db->escape_string($template['name']);
-			$insert_data = array(
-				'title'    => $title,
-				'template' => $db->escape_string($template['content']),
-				'sid'      => -2,
-				'version'  => '',
-				'dateline' => $datetime
+				'gid',
+				"prefix='sitepages'"
 			);
 
-			$query = $db->simple_select(
-				'templates',
-				'tid',
-				"title='{$title}' AND sid='-2'"
-			);
-
-			$template_id = (int) $db->fetch_field($query, 'tid');
-
-			if ($template_id) {
-				$db->update_query('templates', $insert_data, "tid='{$template_id}'");
+			$gid = (int) $db->fetch_field($query, 'gid');
+			if (!$gid) {
+				$db->insert_query('templategroups', $template_group);
 			} 
 			else {
-				$db->insert_query('templates', $insert_data);
-			}
-		}
-		// Register global CSS stylesheets.
-		require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
-		$tid = 1; // Master Style.
-		foreach ($data['css'] as $css) {
-			$name = $css['name'];
-			$cachefile = str_replace('/', '', $name);
-			$insert_data = array(
-				'tid'          => $tid,
-				'name'         => $db->escape_string($name),
-				'attachedto'   => '',
-				'stylesheet'   => $db->escape_string($css['content']),
-				'cachefile'    => $db->escape_string($cachefile),
-				'lastmodified' => $datetime
-			);
-			// Check whether this stylesheet already exists.
-			$query = $db->simple_select(
-				'themestylesheets',
-				'sid',
-				"tid='{$tid}' AND name='" . $db->escape_string($name) . "'"
-			);
-
-			$sid = (int) $db->fetch_field($query, 'sid');
-			if ($sid) {
-				$db->update_query('themestylesheets', $insert_data, "sid='{$sid}'");
-			} else {
-				$sid = (int) $db->insert_query('themestylesheets', $insert_data);
-			}
-			// Create the cached stylesheet.
-			if (!cache_stylesheet($tid, $cachefile, $css['content'])) {
+				// Existing template group found.
 				$db->update_query(
-					'themestylesheets',
-					array(
-							'cachefile' => "css.php?stylesheet={$sid}"),
-					"sid='{$sid}'"
+					'templategroups',
+					$template_group,
+					"gid='{$gid}'"
 				);
 			}
-		}
-		// Update the Master Style and its child themes.
-		update_theme_stylesheet_list($tid);
-		// create the resources data
-		// no need for id as it is auto generated allows for perhaps more rows so you can rollback the data if required
-		// Install plugin settings.
-		$plugin_info = home_info();
-		$migration_status = array();
+			// Insert templates.
+			$datetime = TIME_NOW;
+			foreach ($data['templates'] as $template) {
+				$title = $db->escape_string($template['name']);
+				$insert_data = array(
+					'title'    => $title,
+					'template' => $db->escape_string($template['content']),
+					'sid'      => -2,
+					'version'  => '',
+					'dateline' => $datetime
+				);
 
-		if ($install){
+				$query = $db->simple_select('templates','tid',"title='{$title}' AND sid='-2'");
+
+				$template_id = (int) $db->fetch_field($query, 'tid');
+
+				if ($template_id) {
+					$db->update_query('templates', $insert_data, "tid='{$template_id}'");
+				} 
+				else {
+					$db->insert_query('templates', $insert_data);
+				}
+			}
+			// Register global CSS stylesheets.
+			require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
+			$tid = 1; // Master Style.
+			foreach ($data['css'] as $css) {
+				$name = $css['name'];
+				$cachefile = str_replace('/', '', $name);
+				$insert_data = array(
+					'tid'          => $tid,
+					'name'         => $db->escape_string($name),
+					'attachedto'   => '',
+					'stylesheet'   => $db->escape_string($css['content']),
+					'cachefile'    => $db->escape_string($cachefile),
+					'lastmodified' => $datetime
+				);
+				// Check whether this stylesheet already exists.
+				$query = $db->simple_select('themestylesheets','sid',"tid='{$tid}' AND name='" . $db->escape_string($name) . "'");
+
+				$sid = (int) $db->fetch_field($query, 'sid');
+				if ($sid) {
+					$db->update_query('themestylesheets', $insert_data, "sid='{$sid}'");
+				} 
+				else {
+					$sid = (int) $db->insert_query('themestylesheets', $insert_data);
+				}
+				// Create the cached stylesheet.
+				if (!cache_stylesheet($tid, $cachefile, $css['content'])) {
+					$db->update_query('themestylesheets',	array(
+							'cachefile' => "css.php?stylesheet={$sid}"),
+							"sid='{$sid}'"
+					);
+				}
+			}
+			// Update the Master Style and its child themes.
+			update_theme_stylesheet_list($tid);
+			// create the resources data
+			// no need for id as it is auto generated allows for perhaps more rows so you can rollback the data if required
+			// Install plugin settings.
+			$plugin_info = home_info();
+				
 			home_install_settings($data['settings']);
 			rebuild_settings();
 			$migration_status['000'] = array(
@@ -452,12 +407,6 @@ function home_install($data = array(),$current_data = array()) {
 				'version' => $plugin_info['version']
 			);
 		}
-		else {
-			$migration = home_load_migration_status();
-			home_load_migrations();
-			$migration_status = \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
-		}
-		$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
 		HOME_DB->update_query('pages_resources', array('active' => 0), "active='1'");
 		$checksum = hash('sha256', $json);
 		$insert_data = array(
@@ -667,13 +616,13 @@ function home_uninstall() {
 	error_log("Site Pages: Resource path = " . $resource_path);
 	error_log("Site Pages: Resource directory exists = " . (is_dir($resource_path) ? 'YES' : 'NO'));
 
-	$module_result = home_recursive_rmdir($module_path);
-	$resource_result = home_recursive_rmdir($resource_path);
+	//$module_result = home_recursive_rmdir($module_path);
+	//$resource_result = home_recursive_rmdir($resource_path);
 
 	error_log("Site Pages: Module deletion result = " . var_export($module_result, true));
 	error_log("Site Pages: Resource deletion result = " . var_export($resource_result, true));
 	// Remove main plugin file.
-	@unlink("{$root_dir}inc/plugins/home.php");
+	//@unlink("{$root_dir}inc/plugins/home.php");
 }
 
 
@@ -1333,6 +1282,42 @@ function home_apply_table_changes($changes){
 	}
 }
 
+function home_create_table(array $table){
+	$db_type = rtrim(HOME_DB->type, 'i');
+
+	if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
+		throw new RuntimeException("Site Pages: Unsupported database driver: {$db_type}");
+	}
+
+	$schema = $table[$db_type];
+	$definitions = array();
+	$quote = $db_type === 'mysql' ? '`' : '"';
+
+	foreach ($schema['fields'] as $field => $definition){
+		$definitions[] = $quote . $field . $quote . ' ' . $definition;
+	}
+
+	foreach ($schema['keys'] as $key_definition){
+		$definitions[] = $key_definition;
+	}
+
+	$sql = 'CREATE TABLE ' . $quote . TABLE_PREFIX . $table['name'] . $quote .
+		" (\n" . implode(",\n", $definitions) . "\n)";
+
+	if ($schema['options'] !== ''){
+		$sql .= ' ' . $schema['options'];
+	}
+
+	$sql .= ';';
+
+	HOME_DB->write_query($sql);
+
+	if (isset($table['indexes'][$db_type])){
+		foreach ($table['indexes'][$db_type] as $index_sql){
+			HOME_DB->write_query($index_sql);
+		}
+	}
+}
 
 /***********************************************************************
  *
@@ -1399,7 +1384,11 @@ function home_save_migration_status(int $resource_id, array $status): void {
  ***********************************************************************/
 
 function home_has_installation(){
-	if (isset(HOME_MYBB->settings['home_disable'])){
+	$query = HOME_DB->simple_select('settings', 'sid', "name='home_disable'");
+	$sid = (int) HOME_DB->fetch_field($query, 'sid');
+	HOME_DB->free_result($query);
+
+	if ($sid){
 		return true;
 	}
 
@@ -1407,15 +1396,17 @@ function home_has_installation(){
 		'pages_resources',
 		'pages_pages',
 		'pages_blocks',
-		'pages_layout'
+		'pages_layout',
+		'pages_settings'
 	);
 
 	foreach ($tables as $table){
 		if (HOME_DB->table_exists($table)){
+			home_debug("Installation detected: {$table} exists.");
 			return true;
 		}
 	}
-
+	home_debug('No existing installation detected.');
 	return false;
 }
 
@@ -1508,6 +1499,7 @@ function home_is_operational(): bool {
 }
 
 function home_is_active(): bool {
+	//die("active");
 	$plugins_cache = HOME_CACHE->read('plugins');
 	return isset($plugins_cache['active']['home']);
 }
@@ -1544,17 +1536,18 @@ function home_create_settings_group(){
 	return $gid;
 }
 
-function home_install_settings(array $settings, int $gid = 0){
+function home_install_settings(array $settings){
 	foreach ($settings as $setting){
 		$name = HOME_DB->escape_string($setting['name']);
 
-		// home_disable must remain hidden.
+		$table = 'pages_settings';
+		$primary_key = 'id';
+
+		// home_disable must remain in MyBB's settings table.
 		if ($setting['name'] === 'home_disable'){
-			$setting['gid'] = 0;
+			$table = 'settings';
+			$primary_key = 'sid';
 			$setting['value'] = (string) HOME_DISABLED;
-		}
-		else {
-			$setting['gid'] = $gid;
 		}
 
 		$insert_data = array(
@@ -1563,21 +1556,24 @@ function home_install_settings(array $settings, int $gid = 0){
 			'description'	=> HOME_DB->escape_string($setting['description']),
 			'optionscode'	=> HOME_DB->escape_string($setting['optionscode']),
 			'value'			=> HOME_DB->escape_string($setting['value']),
-			'disporder'		=> (int) $setting['disporder'],
-			'gid'			=> (int) $setting['gid']
+			'disporder'		=> (int) $setting['disporder']
 		);
 
-		$query = HOME_DB->simple_select('settings', 'sid', "name='{$name}'");
-		$sid = (int) HOME_DB->fetch_field($query, 'sid');
+		if ($table === 'settings'){
+			$insert_data['gid'] = 0;
+		}
+
+		$query = HOME_DB->simple_select($table, $primary_key, "name='{$name}'");
+		$id = (int) HOME_DB->fetch_field($query, $primary_key);
 		HOME_DB->free_result($query);
 
-		if ($sid){
+		if ($id){
 			// Preserve the existing setting value.
 			unset($insert_data['value']);
-			HOME_DB->update_query('settings', $insert_data, "sid='{$sid}'");
+			HOME_DB->update_query($table, $insert_data, "{$primary_key}='{$id}'");
 		}
 		else {
-			HOME_DB->insert_query('settings', $insert_data);
+			HOME_DB->insert_query($table, $insert_data);
 		}
 	}
 }

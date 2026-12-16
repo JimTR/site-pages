@@ -7,38 +7,14 @@ if (!defined('IN_MYBB')){
 }
 
 function migrate_control(int $resource_id, array $status): array {
+
 	$migrations = array(
-		'001' => array(
-			'function' => __NAMESPACE__.'\\migrate_001',
-			'version' => '1.06.3',
-			'description' => 'Test migration'
-		),
-		'002' => array(
-			'function' => __NAMESPACE__.'\\migrate_002',
-			'version' => '1.06.4',
-			'description' => 'Test future migration'
-		),
-		'003' => array(
-			'function' => __NAMESPACE__.'\\migrate_003',
-			'version' => '1.06.2',
-			'description' => 'Test installation baseline'
-		),
-		'004' => array(
-			'function' => __NAMESPACE__.'\\migrate_004',
-			'version' => '1.06.15',
-			'description' => 'Test failure'
-		),
-		'005' => array(
-			'function' => __NAMESPACE__.'\\migrate_005',
-			'version' => '1.06.04',
-			'description' => 'Test failure'
-		),
-		'006' => array(
-			'function' => __NAMESPACE__.'\\migrate_006',
-			'version' => '1.06.03',
-			'description' => 'Test failure'
-		)
-	);
+	'001' => array(
+		'function' => __NAMESPACE__.'\\migrate_001',
+		'version' => '1.06.4',
+		'description' => 'Transfer Site Pages settings to pages_settings'
+	)
+);
 	if (!isset($status['000']) || !is_array($status['000'])){
 		throw new \RuntimeException('Site Pages: Migration installation baseline is missing or invalid.');
 	}	
@@ -89,29 +65,66 @@ function migrate_control(int $resource_id, array $status): array {
 }
 
 function migrate_001(): bool {
-	home_debug('Migration 001 called successfully.');
-	return true;
-}
+	if (!HOME_DB->table_exists('pages_settings')){
+		throw new \RuntimeException('Migration 001: pages_settings table does not exist.');
+	}
 
-function migrate_002(): bool {
-	home_debug('Migration 002 called successfully.');
-	return true;
-}
-function migrate_003(): bool {
-	home_debug('Migration 003 called successfully.');
-	return true;
-}
-function migrate_004(): bool {
-	home_debug('Migration 004 deliberately failing.');
-	return true;
-}
+	$names = array(
+		'home_home_title',
+		'home_home_page',
+		'home_forum_title',
+		'home_home_hide_breadcrumb',
+		'home_files'
+	);
 
-function migrate_005(): bool {
-	home_debug('Test Journal write.');
-	return true;
-}
+	foreach ($names as $name){
+		$query = HOME_DB->simple_select('settings', 'name, title, description, optionscode, value, disporder', "name='{$name}'");
+		$settings = array();
 
-function migrate_006(): bool {
-	home_debug('Test Journal write fail.');
+		while ($record = HOME_DB->fetch_array($query)){
+			$settings[] = $record;
+		}
+
+		HOME_DB->free_result($query);
+
+		if (count($settings) !== 1){
+			throw new \RuntimeException("Migration 001: Missing or duplicate source setting: {$name}");
+		}
+
+		$setting = $settings[0];
+
+		$data = array(
+			'name' => HOME_DB->escape_string($setting['name']),
+			'title' => HOME_DB->escape_string($setting['title']),
+			'description' => HOME_DB->escape_string($setting['description']),
+			'optionscode' => HOME_DB->escape_string($setting['optionscode']),
+			'value' => HOME_DB->escape_string($setting['value']),
+			'disporder' => (int)$setting['disporder']
+		);
+
+		$query = HOME_DB->simple_select('pages_settings', 'id', "name='{$name}'");
+		$id = (int)HOME_DB->fetch_field($query, 'id');
+		HOME_DB->free_result($query);
+
+		if ($id){
+			HOME_DB->update_query('pages_settings', $data, "id='{$id}'");
+		}
+		else {
+			HOME_DB->insert_query('pages_settings', $data);
+		}
+
+		$query = HOME_DB->simple_select('pages_settings', 'name, title, description, optionscode, value, disporder', "name='{$name}'");
+		$saved = HOME_DB->fetch_array($query);
+		HOME_DB->free_result($query);
+
+		foreach ($setting as $field => $value){
+			if (!isset($saved[$field]) || (string)$saved[$field] !== (string)$value){
+				throw new \RuntimeException("Migration 001: Verification failed for {$name}, field {$field}.");
+			}
+		}
+
+		home_debug("Migration 001: Setting {$name} transferred and verified.");
+	}
+
 	return true;
 }
