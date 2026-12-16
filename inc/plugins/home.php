@@ -116,316 +116,274 @@ function home_info() {
  * @return none
  * 
  */
-function home_install($data = array(),$current_data = array()) {
-	global $db, $mybb;
-	$install = false;
+function home_install($data = array(), $current_data = array()){
 	try {
-		$db_type = HOME_MYBB->config['database']['type'];
-		switch ($db_type) {
-			case 'mysqli':
-			case 'mysql':
-				$db_engine = 'mysql';
-				break;
-
-			case 'pgsql':
-				$db_engine = 'pgsql';
-				break;
-
-			case 'sqlite':
-				$db_engine = 'sqlite';
-				break;
-
-			default:
-				throw new RuntimeException(
-					"Site Pages: Unsupported database driver: {$db_type}"
-				);
+		$db_type = rtrim(HOME_DB->type, 'i');
+		if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
+			throw new RuntimeException("Site Pages: Unsupported database driver: {$db_type}");
 		}
-		
-		if (count($data) == 0 && count($current_data) == 0) {
-			// Fresh installation
+
+		$install = empty($data) && empty($current_data);
+
+		if ($install){
 			$data = home_load_resources();
-			$install = true;
 		}
-		elseif (count($data) == 0 || count($current_data) == 0) {
+		elseif (empty($data) || empty($current_data)){
 			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
 		}
-		home_validate_resources($data, home_required_sections());
 
-		if (!$install) {
-			home_validate_required_tables($data['tables'], $current_data['tables']);
-			$migration = home_load_migration_status();
-			home_load_migrations();
-			$migration_status = \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
-			$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
-			
-			foreach ($data as $section => $resources) {
-				if (!array_key_exists($section, $current_data)) {
-					home_debug("New section: {$section}");
-				}
-				elseif ($current_data[$section] !== $resources) {
-					home_debug("Modified section: {$section}");
-					switch ($section) {
-						case "tables":
-							//if(!home_update_tables($resources,$current_data[$section])){exit;}
-							home_update_tables($resources,$current_data[$section]);
-							$update_data[$section] = $resources;
-							break;
-						case "blocks":
-						case "pages";
-						case "layouts":
-							throw new RuntimeException("Site Pages: Sample resource updates are not implemented yet: {$section}");
-							break;
-						/*case "settings":
-							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
-							break;	
-						default:
-							$update_data[$section] = $resources;
-							break;*/
-						case "settings":
-							$old_settings = $current_data[$section];
-							$new_settings = $resources;
+		$required_sections = home_required_sections();
+		$required_sections['settings'] = array('name', 'title', 'description', 'optionscode', 'value', 'disporder');
+		home_validate_resources($data, $required_sections);
 
-							unset($old_settings['home_disable'], $new_settings['home_disable']);
+		$json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+		$plugin_info = home_info();
 
-						if ($old_settings !== $new_settings){
-							throw new RuntimeException("Site Pages: Settings updates are not implemented yet.");
-						}
-
-					home_install_settings(array($resources['home_disable']));
-					rebuild_settings();
-					$update_data[$section] = $resources;
-					break;
-					}
-				}
-				else {
-					home_debug("Unchanged section: {$section}");
-					$update_data[$section] = $resources;
-				}
-			}
-			//home_debug("Install Data ".print_r($update_data,true)); 
-		}
-
-
-		$json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-		if ($json === false) {
-			throw new RuntimeException('Site Pages: Unable to encode resource data.');
-		}
-		if($install) {
-			// Create database tables. restrict to install only 
-			foreach ($data['tables'] as $table){
-					if (!HOME_DB->table_exists($table['name'])){
-						home_create_table($table);
-					}
-			}	
-
-			// Add sample data.
-			//blocks
-			foreach ($data['blocks'] as $block) {
-				$name = $db->escape_string($block['name']);
-				$query = $db->simple_select(
-					'pages_blocks',
-					'id',
-					"name='{$name}'"
-				);
-				$block_id = (int) $db->fetch_field($query, 'id');
-
-				if (!$block_id) {
-					$insert_data = array(
-						'name'       => $db->escape_string($block['name']),
-						'title'      => $db->escape_string($block['title']),
-						'show_title' => (int) $block['show_title'],
-						'content'    => $db->escape_string($block['content']),
-						'block'      => $db->escape_string($block['block']),
-						'enabled'    => (int) $block['enabled'],
-						'visible'    => $db->escape_string($block['visible'])
-					);
-
-					$db->insert_query('pages_blocks', $insert_data);
-				}
-			}
-
-			// Add sample pages.
-			foreach ($data['pages'] as $page) {
-				$name = $db->escape_string($page['name']);
-
-				$query = $db->simple_select('pages_pages','id',"name='{$name}'"	);
-
-				$page_id = (int) $db->fetch_field($query, 'id');
-
-				if (!$page_id) {
-					$insert_data = array(
-						'name'        => $db->escape_string($page['name']),
-						'title'       => $db->escape_string($page['title']),
-						'content'     => $db->escape_string($page['content']),
-						'php'         => $db->escape_string($page['php']),
-						'enabled'     => (int) $page['enabled'],
-						'php_enabled' => (int) $page['php_enabled'],
-						'show_blocks' => (int) $page['show_blocks'],
-						'visible'     => $db->escape_string($page['visible']),
-						'is_default'  => (int) $page['is_default']
-					);
-
-					$db->insert_query('pages_pages', $insert_data);
-				}
-			}
-			/* Insert layouts */
-			foreach ($data['layouts'] as $layout) {
-				// Find page ID using the page name.
-				$page = $db->escape_string($layout['page']);
-				$query = $db->simple_select('pages_pages','id',"name='{$page}'");
-
-				$page_id = (int) $db->fetch_field($query, 'id');
-				if (!$page_id) {
-					throw new RuntimeException(
-						"Site Pages: Layout references a page that does not exist: {$page}"
-					);
-				}
-
-				// Find block ID using the block name.
-				$block = $db->escape_string($layout['block']);
-
-				$query = $db->simple_select('pages_blocks','id',"name='{$block}'"	);
-
-				$block_id = (int) $db->fetch_field($query, 'id');
-
-				if (!$block_id) {
-					throw new RuntimeException(
-						"Site Pages: Layout references a block that does not exist: {$block}"
-					);
-				}
-				// Get layout zone.
-				$zone = (int) $layout['zone'];
-				// Check whether this layout already exists.
-				$query = $db->simple_select('pages_layout','id',"page_id='{$page_id}' AND block_id='{$block_id}' AND zone='{$zone}'");
-
-				$layout_id = (int) $db->fetch_field($query, 'id');
-
-				if (!$layout_id) {
-					// Build insertion data.
-					$insert_data = array(
-						'page_id'       => $page_id,
-						'block_id'      => $block_id,
-						'zone'          => $zone,
-						'display_order' => (int) $layout['display_order']
-					);
-
-					$db->insert_query('pages_layout', $insert_data);
-				}
-			}
-			// Create template group.
-			$template_group = array(
-				'prefix'    => 'sitepages',
-				'title'     => 'Site Pages',
-				'isdefault' => 1
-			);
-			$query = $db->simple_select(
-				'templategroups',
-				'gid',
-				"prefix='sitepages'"
-			);
-
-			$gid = (int) $db->fetch_field($query, 'gid');
-			if (!$gid) {
-				$db->insert_query('templategroups', $template_group);
-			} 
-			else {
-				// Existing template group found.
-				$db->update_query(
-					'templategroups',
-					$template_group,
-					"gid='{$gid}'"
-				);
-			}
-			// Insert templates.
-			$datetime = TIME_NOW;
-			foreach ($data['templates'] as $template) {
-				$title = $db->escape_string($template['name']);
-				$insert_data = array(
-					'title'    => $title,
-					'template' => $db->escape_string($template['content']),
-					'sid'      => -2,
-					'version'  => '',
-					'dateline' => $datetime
-				);
-
-				$query = $db->simple_select('templates','tid',"title='{$title}' AND sid='-2'");
-
-				$template_id = (int) $db->fetch_field($query, 'tid');
-
-				if ($template_id) {
-					$db->update_query('templates', $insert_data, "tid='{$template_id}'");
-				} 
-				else {
-					$db->insert_query('templates', $insert_data);
-				}
-			}
-			// Register global CSS stylesheets.
-			require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
-			$tid = 1; // Master Style.
-			foreach ($data['css'] as $css) {
-				$name = $css['name'];
-				$cachefile = str_replace('/', '', $name);
-				$insert_data = array(
-					'tid'          => $tid,
-					'name'         => $db->escape_string($name),
-					'attachedto'   => '',
-					'stylesheet'   => $db->escape_string($css['content']),
-					'cachefile'    => $db->escape_string($cachefile),
-					'lastmodified' => $datetime
-				);
-				// Check whether this stylesheet already exists.
-				$query = $db->simple_select('themestylesheets','sid',"tid='{$tid}' AND name='" . $db->escape_string($name) . "'");
-
-				$sid = (int) $db->fetch_field($query, 'sid');
-				if ($sid) {
-					$db->update_query('themestylesheets', $insert_data, "sid='{$sid}'");
-				} 
-				else {
-					$sid = (int) $db->insert_query('themestylesheets', $insert_data);
-				}
-				// Create the cached stylesheet.
-				if (!cache_stylesheet($tid, $cachefile, $css['content'])) {
-					$db->update_query('themestylesheets',	array(
-							'cachefile' => "css.php?stylesheet={$sid}"),
-							"sid='{$sid}'"
-					);
-				}
-			}
-			// Update the Master Style and its child themes.
-			update_theme_stylesheet_list($tid);
-			// create the resources data
-			// no need for id as it is auto generated allows for perhaps more rows so you can rollback the data if required
-			// Install plugin settings.
-			$plugin_info = home_info();
-				
+		if ($install){
+			// Fresh installation only: create tables and populate default data.
+			home_install_tables($data['tables']);
+			home_install_blocks($data['blocks']);
+			home_install_pages($data['pages']);
+			home_install_layouts($data['layouts']);
 			home_install_settings($data['settings']);
 			rebuild_settings();
-			$migration_status['000'] = array(
-				'status' => 'installed',
-				'dateline' => TIME_NOW,
-				'version' => $plugin_info['version']
+
+			$migration_status = array(
+				'000' => array(
+					'status' => 'installed',
+					'dateline' => TIME_NOW,
+					'version' => $plugin_info['version']
+				)
 			);
 		}
-		HOME_DB->update_query('pages_resources', array('active' => 0), "active='1'");
-		$checksum = hash('sha256', $json);
-		$insert_data = array(
-			'data'     => HOME_DB->escape_string($json),
-			'checksum' => HOME_DB->escape_string($checksum),
-			'version'  => HOME_DB->escape_string($plugin_info['version']),
-			'dateline' => TIME_NOW,
-			'active'   => 1,
-			'migrations' => HOME_DB->escape_string($migration_json)
-		);
-		HOME_DB->insert_query('pages_resources', $insert_data);
-	} 
-	catch (Throwable $e) {
+		else {
+			// Upgrades must not recreate sample pages, blocks or layouts.
+			$migration_status = home_upgrade_installation($data, $current_data);
+		}
+
+		// Shared by fresh installations and upgrades.
+		home_install_templates($data['templates']);
+		home_install_css($data['css']);
+
+		// Record resources only after all installation or upgrade work succeeds.
+		home_store_resource_snapshot($json, $plugin_info['version'], $migration_status);
+	}
+	catch (Throwable $e){
 		flash_message($e->getMessage(), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
 }
 
+function home_upgrade_installation(array $data, array $current_data): array {
+	// New tables must be handled by a migration, not by the fresh installer.
+	// Until migration-led table creation and verification are implemented, stop
+	// before applying any changes or recording an unsupported resource snapshot.
+	$new_tables = array_diff_key($data['tables'], $current_data['tables']);
+	if (!empty($new_tables)){
+		$names = implode(', ', array_column($new_tables, 'name'));
+		throw new RuntimeException("Site Pages: Migration-led table creation is not implemented yet: {$names}");
+	}
+
+	foreach ($current_data['tables'] as $key => $table){
+		if (!isset($data['tables'][$key]) || $data['tables'][$key]['name'] !== $table['name']){
+			throw new RuntimeException("Site Pages: Table removal or renaming requires a migration: {$table['name']}");
+		}
+	}
+
+	home_validate_required_tables($data['tables'], $current_data['tables']);
+
+	// Check unsupported changes before modifying the database.
+	foreach (array('blocks', 'pages', 'layouts') as $section){
+		if ($data[$section] !== $current_data[$section]){
+			throw new RuntimeException("Site Pages: Sample resource updates are not implemented yet: {$section}");
+		}
+	}
+
+	if (!isset($current_data['settings']) || !is_array($current_data['settings'])){
+		throw new RuntimeException('Site Pages: Missing or invalid installed settings definitions.');
+	}
+
+	$old_settings = $current_data['settings'];
+	$new_settings = $data['settings'];
+	$settings_changed = ($old_settings !== $new_settings);
+	unset($old_settings['home_disable'], $new_settings['home_disable']);
+
+	if ($old_settings !== $new_settings){
+		throw new RuntimeException('Site Pages: Settings updates are not implemented yet.');
+	}
+
+	if ($settings_changed && !isset($data['settings']['home_disable'])){
+		throw new RuntimeException('Site Pages: Missing control setting definition.');
+	}
+
+	foreach ($data as $section => $resources){
+		if (!array_key_exists($section, $current_data)){
+			home_debug("New section: {$section}");
+		}
+		elseif ($current_data[$section] !== $resources){
+			home_debug("Modified section: {$section}");
+		}
+		else {
+			home_debug("Unchanged section: {$section}");
+		}
+	}
+
+	$migration = home_load_migration_status();
+	home_load_migrations();
+
+	// Retain the existing schema updater for changes to previously installed
+	// tables until the migration system takes over schema changes.
+	if ($data['tables'] !== $current_data['tables']){
+		home_update_tables($data['tables'], $current_data['tables']);
+	}
+
+	if ($settings_changed){
+		home_install_settings(array($data['settings']['home_disable']));
+		rebuild_settings();
+	}
+
+	return \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
+}
+
+function home_install_tables(array $tables){
+	foreach ($tables as $table){
+		if (!HOME_DB->table_exists($table['name'])){
+			home_create_table($table);
+		}
+	}
+}
+
+function home_install_blocks(array $blocks){
+	foreach ($blocks as $block){
+		$name = HOME_DB->escape_string($block['name']);
+		$insert_data = array(
+			'name' => $name,
+			'title' => HOME_DB->escape_string($block['title']),
+			'show_title' => (int)$block['show_title'],
+			'content' => HOME_DB->escape_string($block['content']),
+			'block' => HOME_DB->escape_string($block['block']),
+			'enabled' => (int)$block['enabled'],
+			'visible' => HOME_DB->escape_string($block['visible'])
+		);
+
+		home_save_record(array('table' => 'pages_blocks', 'key' => 'id', 'where' => "name='{$name}'", 'data' => $insert_data));
+	}
+}
+
+function home_install_pages(array $pages){
+	foreach ($pages as $page){
+		$name = HOME_DB->escape_string($page['name']);
+		$insert_data = array(
+			'name' => $name,
+			'title' => HOME_DB->escape_string($page['title']),
+			'content' => HOME_DB->escape_string($page['content']),
+			'php' => HOME_DB->escape_string($page['php']),
+			'enabled' => (int)$page['enabled'],
+			'php_enabled' => (int)$page['php_enabled'],
+			'show_blocks' => (int)$page['show_blocks'],
+			'visible' => HOME_DB->escape_string($page['visible']),
+			'is_default' => (int)$page['is_default']
+		);
+
+		home_save_record(array('table' => 'pages_pages', 'key' => 'id', 'where' => "name='{$name}'", 'data' => $insert_data));
+	}
+}
+
+function home_install_layouts(array $layouts){
+	foreach ($layouts as $layout){
+		$page = HOME_DB->escape_string($layout['page']);
+		$page_id = home_find_record_id('pages_pages', 'id', "name='{$page}'");
+
+		if (!$page_id){
+			throw new RuntimeException("Site Pages: Layout references a page that does not exist: {$page}");
+		}
+
+		$block = HOME_DB->escape_string($layout['block']);
+		$block_id = home_find_record_id('pages_blocks', 'id', "name='{$block}'");
+
+		if (!$block_id){
+			throw new RuntimeException("Site Pages: Layout references a block that does not exist: {$block}");
+		}
+
+		$zone = (int)$layout['zone'];
+		$insert_data = array(
+			'page_id' => $page_id,
+			'block_id' => $block_id,
+			'zone' => $zone,
+			'display_order' => (int)$layout['display_order']
+		);
+
+		home_save_record(array('table' => 'pages_layout', 'key' => 'id', 'where' => "page_id='{$page_id}' AND block_id='{$block_id}' AND zone='{$zone}'", 'data' => $insert_data));
+	}
+}
+
+function home_install_templates(array $templates){
+	$template_group = array(
+		'prefix' => 'sitepages',
+		'title' => 'Site Pages',
+		'isdefault' => 1
+	);
+
+	home_save_record(array('table' => 'templategroups', 'key' => 'gid', 'where' => "prefix='sitepages'", 'data' => $template_group, 'update' => true));
+
+	foreach ($templates as $template){
+		$title = HOME_DB->escape_string($template['name']);
+		$insert_data = array(
+			'title' => $title,
+			'template' => HOME_DB->escape_string($template['content']),
+			'sid' => -2,
+			'version' => '',
+			'dateline' => TIME_NOW
+		);
+
+		home_save_record(array('table' => 'templates', 'key' => 'tid', 'where' => "title='{$title}' AND sid='-2'", 'data' => $insert_data, 'update' => true));
+	}
+}
+
+function home_install_css(array $stylesheets){
+	global $db, $mybb;
+
+	require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
+
+	$tid = 1; // Master Style.
+	foreach ($stylesheets as $css){
+		$name = HOME_DB->escape_string($css['name']);
+		$cachefile = str_replace('/', '', $css['name']);
+		$insert_data = array(
+			'tid' => $tid,
+			'name' => $name,
+			'attachedto' => '',
+			'stylesheet' => HOME_DB->escape_string($css['content']),
+			'cachefile' => HOME_DB->escape_string($cachefile),
+			'lastmodified' => TIME_NOW
+		);
+
+		$sid = home_save_record(array('table' => 'themestylesheets', 'key' => 'sid', 'where' => "tid='{$tid}' AND name='{$name}'", 'data' => $insert_data, 'update' => true));
+
+		if (!cache_stylesheet($tid, $cachefile, $css['content'])){
+			HOME_DB->update_query('themestylesheets', array('cachefile' => "css.php?stylesheet={$sid}"), "sid='{$sid}'");
+		}
+	}
+
+	update_theme_stylesheet_list($tid);
+}
+
+function home_store_resource_snapshot(string $json, string $version, array $migration_status){
+	$migration_json = json_encode((object)$migration_status, JSON_THROW_ON_ERROR);
+	$checksum = hash('sha256', $json);
+	$insert_data = array(
+		'data' => HOME_DB->escape_string($json),
+		'checksum' => HOME_DB->escape_string($checksum),
+		'version' => HOME_DB->escape_string($version),
+		'dateline' => TIME_NOW,
+		'active' => 1,
+		'migrations' => HOME_DB->escape_string($migration_json)
+	);
+
+	HOME_DB->update_query('pages_resources', array('active' => 0), "active='1'");
+	HOME_DB->insert_query('pages_resources', $insert_data);
+}
 
 function home_is_installed(){
 	global $page;
@@ -1670,6 +1628,43 @@ function home_reload() {
  * Cross-database compatibility helpers and schema operations.
  *
  ***********************************************************************/
+
+// The caller supplies the record identity and already escaped field values.
+function home_find_record_id(string $table, string $key, string $where): int {
+	$query = HOME_DB->simple_select($table, $key, $where);
+	$id = (int)HOME_DB->fetch_field($query, $key);
+	HOME_DB->free_result($query);
+
+	return $id;
+}
+
+function home_save_record(array $record): int {
+	$table = $record['table'];
+	$key = $record['key'];
+	$where = $record['where'];
+	$data = $record['data'];
+
+	$id = home_find_record_id($table, $key, $where);
+
+	if ($id){
+		if ($record['update'] ?? false){
+			HOME_DB->update_query($table, $data, "{$key}='{$id}'");
+		}
+
+		return $id;
+	}
+
+	HOME_DB->insert_query($table, $data);
+
+	// Read the inserted ID using the record identity rather than relying on
+	// database-driver-specific insert ID behaviour.
+	$id = home_find_record_id($table, $key, $where);
+	if (!$id){
+		throw new RuntimeException("Site Pages: Unable to verify inserted record in {$table}.");
+	}
+
+	return $id;
+}
 
 function home_close_cursors (){
 	global $db;
