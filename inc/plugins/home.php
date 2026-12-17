@@ -116,56 +116,39 @@ function home_info() {
  * @return none
  * 
  */
-function home_install($data = array(), $current_data = array()){
+function home_install(){
 	try {
 		$db_type = rtrim(HOME_DB->type, 'i');
+
 		if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
 			throw new RuntimeException("Site Pages: Unsupported database driver: {$db_type}");
 		}
 
-		$install = empty($data) && empty($current_data);
+		$data = home_load_file_resources();
 
-		if ($install){
-			$data = home_load_resources();
-		}
-		elseif (empty($data) || empty($current_data)){
-			throw new RuntimeException('Site Pages: Invalid resource data for installation or update.');
-		}
-
-		$required_sections = home_required_sections();
-		$required_sections['settings'] = array('name', 'title', 'description', 'optionscode', 'value', 'disporder');
-		home_validate_resources($data, $required_sections);
+		home_validate_resources($data, home_required_sections());
 
 		$json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 		$plugin_info = home_info();
 
-		if ($install){
-			// Fresh installation only: create tables and populate default data.
-			home_install_tables($data['tables']);
-			home_install_blocks($data['blocks']);
-			home_install_pages($data['pages']);
-			home_install_layouts($data['layouts']);
-			home_install_settings($data['settings']);
-			rebuild_settings();
+		home_install_tables($data['tables']);
+		home_install_blocks($data['blocks']);
+		home_install_pages($data['pages']);
+		home_install_layouts($data['layouts']);
+		home_install_settings($data['settings']);
+		rebuild_settings();
 
-			$migration_status = array(
-				'000' => array(
-					'status' => 'installed',
-					'dateline' => TIME_NOW,
-					'version' => $plugin_info['version']
-				)
-			);
-		}
-		else {
-			// Upgrades must not recreate sample pages, blocks or layouts.
-			$migration_status = home_upgrade_installation($data, $current_data);
-		}
+		$migration_status = array(
+			'000' => array(
+				'status' => 'installed',
+				'dateline' => TIME_NOW,
+				'version' => $plugin_info['version']
+			)
+		);
 
-		// Shared by fresh installations and upgrades.
 		home_install_templates($data['templates']);
 		home_install_css($data['css']);
 
-		// Record resources only after all installation or upgrade work succeeds.
 		home_store_resource_snapshot($json, $plugin_info['version'], $migration_status);
 	}
 	catch (Throwable $e){
@@ -424,33 +407,9 @@ function home_is_installed(){
 	return true;
 }
 function home_activate(){
-	try {
-		$data = home_load_resources();
-
-		if (!isset($data['settings']) || !is_array($data['settings'])){
-			throw new RuntimeException('Site Pages: Missing or invalid settings resource section.');
-		}
-	}
-	catch (Throwable $e){
-		flash_message($e->getMessage(), 'error');
-		admin_redirect('index.php?module=config-plugins');
-		return;
-	}
-
-	$gid = home_create_settings_group();
-	foreach ($data['settings'] as $setting){
-		if ($setting['name'] === 'home_disable'){
-			continue;
-		}
-		$name = HOME_DB->escape_string($setting['name']);
-		HOME_DB->update_query('settings', array('gid' => $gid), "name='{$name}'");
-	}
-
-	// Enable the plugin.
 	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
 	$state &= ~HOME_DISABLED;
 	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-
 	rebuild_settings();
 }
 
@@ -463,79 +422,71 @@ function home_deactivate() {
 	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
 	$state |= HOME_DISABLED;
 	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-	HOME_DB->delete_query('settinggroups', "name='home'");
+	//HOME_DB->delete_query('settinggroups', "name='home'");
 	rebuild_settings();
 
 }
 
-function home_uninstall() {
-	global $mybb, $db, $lang,$page;
-	if ($mybb->request_method != 'post') {
-		$page->output_confirm_action(
-			'index.php?module=config-plugins&action=deactivate&uninstall=1&plugin=home',
-			$lang->home_uninstall_message,
-			$lang->home_uninstall
-		);
+function home_uninstall(){
+	global $page;
+
+	if (HOME_MYBB->request_method != 'post'){
+		$page->output_confirm_action('index.php?module=config-plugins&action=deactivate&uninstall=1&plugin=home', HOME_LANG->home_uninstall_message, HOME_LANG->home_uninstall);
 	}
-	if (isset($mybb->input['no'])) {
+
+	if (isset(HOME_MYBB->input['no'])){
 		admin_redirect('index.php?module=config-plugins');
 	}
 
 	// Verify the form submission.
-	if (!verify_post_check($mybb->get_input('my_post_key'))) {
+	if (!verify_post_check(HOME_MYBB->get_input('my_post_key'))){
 		flash_message("Security validation failed. Please try again.", 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
 
 	// Load resource definitions.
-
 	try {
 		$data = home_load_resources();
 		$required_sections = array('tables', 'templates', 'css');
-		foreach ($required_sections as $section) {
-			if (!isset($data[$section]) || !is_array($data[$section])) {
-				throw new RuntimeException(
-					"Site Pages: Missing or invalid resource section: {$section}"
-				);
+
+		foreach ($required_sections as $section){
+			if (!isset($data[$section]) || !is_array($data[$section])){
+				throw new RuntimeException("Site Pages: Missing or invalid resource section: {$section}");
 			}
 		}
-	} catch (Throwable $e) {
+	}
+	catch (Throwable $e){
 		flash_message($e->getMessage(), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
-	require_once MYBB_ROOT . $mybb->config['admin_dir'] . '/inc/functions_themes.php';
-		
-	// Remove CSS stylesheets.
-	foreach ($data['css'] as $css) {
 
-		if (empty($css['name'])) {
+	require_once MYBB_ADMIN_DIR . 'inc/functions_themes.php';
+
+	// Remove CSS stylesheets.
+	foreach ($data['css'] as $css){
+		if (empty($css['name'])){
 			continue;
 		}
 
-		$name = $db->escape_string($css['name']);
+		$name = HOME_DB->escape_string($css['name']);
+		$query = HOME_DB->simple_select('themestylesheets', 'sid, tid, cachefile', "tid='1' AND name='{$name}'");
 
-		$query = $db->simple_select(
-			'themestylesheets',
-			'sid, tid, cachefile',
-			"tid='1' AND name='{$name}'"
-		);
-
-		while ($stylesheet = $db->fetch_array($query)) {
-
-			$sid = (int) $stylesheet['sid'];
-			$tid = (int) $stylesheet['tid'];
+		while ($stylesheet = HOME_DB->fetch_array($query)){
+			$sid = (int)$stylesheet['sid'];
+			$tid = (int)$stylesheet['tid'];
 			$cachefile = $stylesheet['cachefile'];
 
 			// Remove cached stylesheet.
-			if ($cachefile && strpos($cachefile, '?') === false) {
+			if ($cachefile && strpos($cachefile, '?') === false){
 				@unlink(MYBB_ROOT . "cache/themes/{$tid}_{$cachefile}");
 			}
 
-			// Remove stylesheet database entry.
-			$db->delete_query('themestylesheets', "sid='{$sid}'");
+			HOME_DB->delete_query('themestylesheets', "sid='{$sid}'");
 		}
+
+		HOME_DB->free_result($query);
 	}
 
 	// Refresh Master Style and child theme stylesheet lists.
@@ -543,44 +494,34 @@ function home_uninstall() {
 
 	// Remove plugin-owned database tables.
 	home_close_cursors();
-	foreach ($data['tables'] as $table) {
-		if (!empty($table['name']) && $db->table_exists($table['name'])) {
-			$db->drop_table($table['name']);
+
+	foreach ($data['tables'] as $table){
+		if (!empty($table['name']) && HOME_DB->table_exists($table['name'])){
+			HOME_DB->drop_table($table['name']);
 		}
 	}
 
-	// Remove Site Pages templates.
-	$db->delete_query('templates', "title LIKE 'sitepages_%'");
+	// Remove Site Pages templates and template group.
+	HOME_DB->delete_query('templates', "title LIKE 'sitepages!_%' ESCAPE '!'");
+	HOME_DB->delete_query('templategroups', "prefix='sitepages'");
 
-	// Remove Site Pages template group.
-	$db->delete_query('templategroups', "prefix='sitepages'");
-
-	// Remove plugin settings.
-	$db->delete_query('settings', "name LIKE 'home!_%' ESCAPE '!'");
-
-	// Remove plugin setting group.
-	$db->delete_query('settinggroups', "name='home'");
+	// Remove Site Pages control setting.
+	HOME_DB->delete_query('settings', "name='home_disable'");
 	rebuild_settings();
+		// Remove plugin files and directories.
+	/*
 	$admin_dir = rtrim(MYBB_ADMIN_DIR, '/\\') . DIRECTORY_SEPARATOR;
 	$root_dir = rtrim(MYBB_ROOT, '/\\') . DIRECTORY_SEPARATOR;
 
 	$module_path = $admin_dir . 'modules' . DIRECTORY_SEPARATOR . 'pages';
 	$resource_path = $root_dir . 'inc' . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'home';
 
-	error_log("Site Pages: MYBB_ROOT = " . MYBB_ROOT);
-	error_log("Site Pages: MYBB_ADMIN_DIR = " . MYBB_ADMIN_DIR);
-	error_log("Site Pages: Module path = " . $module_path);
-	error_log("Site Pages: Module directory exists = " . (is_dir($module_path) ? 'YES' : 'NO'));
-	error_log("Site Pages: Resource path = " . $resource_path);
-	error_log("Site Pages: Resource directory exists = " . (is_dir($resource_path) ? 'YES' : 'NO'));
+	home_recursive_rmdir($module_path);
+	home_recursive_rmdir($resource_path);
 
-	//$module_result = home_recursive_rmdir($module_path);
-	//$resource_result = home_recursive_rmdir($resource_path);
-
-	error_log("Site Pages: Module deletion result = " . var_export($module_result, true));
-	error_log("Site Pages: Resource deletion result = " . var_export($resource_result, true));
 	// Remove main plugin file.
-	//@unlink("{$root_dir}inc/plugins/home.php");
+	unlink("{$root_dir}inc/plugins/home.php");
+	*/
 }
 
 
@@ -684,7 +625,8 @@ function home_required_sections(){
 			'css' => array('name', 'content'),
 			'blocks' => array('name', 'title', 'show_title', 'content', 'block'),
 			'pages' => array('name', 'title', 'content', 'php', 'enabled', 'php_enabled', 'show_blocks', 'visible', 'is_default'),
-			'layouts' => array('page', 'block', 'zone', 'display_order')
+			'layouts' => array('page', 'block', 'zone', 'display_order'),
+			'settings' => array('name', 'title', 'description', 'optionscode', 'value', 'disporder')
 		);
 }
 
@@ -1471,28 +1413,6 @@ function home_is_active(): bool {
  *
  ***********************************************************************/
 
-function home_create_settings_group(){
-	$group_data = array(
-		'name'			=> 'home',
-		'title'			=> 'Site Pages',
-		'description'	=> 'Settings for the Site Pages plugin.',
-		'disporder'		=> 1,
-		'isdefault'		=> 0
-	);
-
-	$query = HOME_DB->simple_select('settinggroups', 'gid', "name='home'");
-	$gid = (int) HOME_DB->fetch_field($query, 'gid');
-	HOME_DB->free_result($query);
-
-	if (!$gid){
-		$gid = (int) HOME_DB->insert_query('settinggroups', $group_data);
-	}
-	else {
-		HOME_DB->update_query('settinggroups', $group_data, "gid='{$gid}'");
-	}
-
-	return $gid;
-}
 
 function home_install_settings(array $settings){
 	foreach ($settings as $setting){

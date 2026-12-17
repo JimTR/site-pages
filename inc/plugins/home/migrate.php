@@ -122,8 +122,11 @@ function migrate_001(): bool {
 				throw new \RuntimeException("Migration 001: Verification failed for {$name}, field {$field}.");
 			}
 		}
-
+		
 		home_debug("Migration 001: Setting {$name} transferred and verified.");
+		/*if ($name === 'home_home_title'){
+	throw new \RuntimeException('Migration 001: Deliberate interruption.');
+}*/
 	}
 
 	return true;
