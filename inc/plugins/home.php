@@ -67,8 +67,6 @@ if(!defined("IN_MYBB")){die("You Cannot Access This File Directly. Please Make S
 $GLOBALS['home_codename'] = basename(__FILE__, '.php');
 $calling_hook = pathinfo($_SERVER['SCRIPT_NAME'], PATHINFO_FILENAME)."_end";
 if(defined("IN_ADMINCP")){
-	$plugins->add_hook("admin_config_settings_change_commit", "home_reload");
-	$plugins->add_hook("admin_config_plugins_plugin_list","home_update_check");
 	$plugins->add_hook("admin_config_plugins_begin", "home_update", 10);
 	$plugins->add_hook("admin_config_plugins_begin", "home_load_acp_assets", 20);
 }
@@ -403,8 +401,11 @@ function home_is_installed(){
 	}
 	else {
 		home_set_damage_state(false);
-	}
 
+		if (empty(HOME_MYBB->input['action'])){
+			home_update_check();
+		}
+	}
 	return true;
 }
 function home_activate(){
@@ -783,35 +784,34 @@ function home_validate_required_table_definitions(array $tables){
  *
  ***********************************************************************/
 
-function home_update_check() {
-	global $db, $page;
-	//HOME_DB->update_query('settings', array('value' => HOME_DAMAGED), "name='home_disable'");
-	//rebuild_settings();
-	$current_info = home_info();
-	$current_version = $current_info['version'];
+function home_update_check(){
+	global $page;
 
-	if (!$db->table_exists('pages_resources')) {
+	$current_version = home_info()['version'];
+
+	if (!HOME_DB->table_exists('pages_resources')){
 		return;
 	}
 
-	$query = $db->simple_select(
-		'pages_resources',
-		'version',
-		"active='1'"
-	);
+	$query = HOME_DB->simple_select('pages_resources', 'version', "active='1'");
 
-	if ($db->num_rows($query) == 0) {
+	if (HOME_DB->num_rows($query) != 1){
+		HOME_DB->free_result($query);
 		return;
 	}
 
-	$record = $db->fetch_array($query);
-	$working_version = $record['version'];
+	$working_version = HOME_DB->fetch_field($query, 'version');
+	HOME_DB->free_result($query);
 
-	if ($working_version !== $current_version) {
-		error_log('Site Pages: version mismatch detected');
-		$page->output_alert(
-			"Site Pages Plugin version differs from the installed resources. <a href='index.php?module=config-plugins&action=update_home'>Click here to update</a>"
-		);
+	$comparison = version_compare($current_version, $working_version);
+
+	if ($comparison > 0){
+		home_debug('Site Pages upgrade available.');
+		$page->output_alert("Site Pages upgrade available. <a href='index.php?module=config-plugins&action=update_home'>Click here to update</a>");
+	}
+	elseif ($comparison < 0){
+		home_debug('Site Pages downgrade detected.');
+		$page->output_alert('The Site Pages plugin version is older than the installed resources. Downgrades are not supported.');
 	}
 }
 
@@ -1525,17 +1525,6 @@ function home_recover_control_setting(): int {
 
 	return $state;
 }
-
-function home_reload() {
-	global $mybb,$db,$lang;
-	$query = $db->simple_select('settinggroups', 'gid', "name='home'");
-	$gid = $db->fetch_field($query, 'gid');
-	if ($mybb->get_input('gid', MyBB::INPUT_INT) == $gid && $mybb->request_method == "post") {
-		flash_message("Settings have been successfully updated.", 'success');
-		admin_redirect("index.php?module=pages/info&update=true");
-	}
-}
-
 
 
 

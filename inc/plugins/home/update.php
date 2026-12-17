@@ -8,13 +8,14 @@ if (!defined('IN_MYBB')){
 
 function migrate_control(int $resource_id, array $status): array {
 
-	$migrations = array(
+	/*$migrations = array(
 	'001' => array(
 		'function' => __NAMESPACE__.'\\migrate_001',
 		'version' => '1.06.4',
 		'description' => 'Transfer Site Pages settings to pages_settings'
 	)
-);
+);*/
+$migrations = array();
 	if (!isset($status['000']) || !is_array($status['000'])){
 		throw new \RuntimeException('Site Pages: Migration installation baseline is missing or invalid.');
 	}	
