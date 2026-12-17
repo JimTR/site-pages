@@ -64,6 +64,17 @@ function migrate_control(int $resource_id, array $status): array {
 	return $status;
 }
 
+function upgrade_installation(){
+	$current_data = home_load_resources(false);
+	$migration = home_load_migration_status();
+
+	$migration_status = migrate_control($migration['id'], $migration['status']);
+
+	$json = json_encode($current_data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+	home_store_resource_snapshot($json, home_info()['version'], $migration_status);
+}
+
 function migrate_001(): bool {
 	if (!HOME_DB->table_exists('pages_settings')){
 		throw new \RuntimeException('Migration 001: pages_settings table does not exist.');

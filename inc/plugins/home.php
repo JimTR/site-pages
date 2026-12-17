@@ -162,6 +162,7 @@ function home_upgrade_installation(array $data, array $current_data): array {
 	// New tables must be handled by a migration, not by the fresh installer.
 	// Until migration-led table creation and verification are implemented, stop
 	// before applying any changes or recording an unsupported resource snapshot.
+	home_debug('Starting Site Pages upgrade.');
 	$new_tables = array_diff_key($data['tables'], $current_data['tables']);
 	if (!empty($new_tables)){
 		$names = implode(', ', array_column($new_tables, 'name'));
@@ -814,18 +815,16 @@ function home_update_check() {
 	}
 }
 
-function home_update() {
-	global $db, $mybb;
-	if ($mybb->get_input('action') != 'update_home') {
+function home_update(){
+	if (HOME_MYBB->get_input('action') != 'update_home'){
 		return;
 	}
-	try {
-		$current_data = home_load_resources();
-		$new_data = home_load_file_resources();
 
-		home_install($new_data, $current_data);
+	try {
+		home_load_migrations();
+		\SitePages\Migrations\upgrade_installation();
 	}
-	catch (Throwable $e) {
+	catch (Throwable $e){
 		flash_message($e->getMessage(), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
@@ -834,7 +833,6 @@ function home_update() {
 	flash_message('Site Pages successfully Updated', 'success');
 	admin_redirect('index.php?module=config-plugins');
 }
-
 
 /***********************************************************************
  *
@@ -1228,7 +1226,7 @@ function home_create_table(array $table){
  ***********************************************************************/
 
 function home_load_migrations(){
-	$file = __DIR__.'/home/migrate.php';
+	$file = __DIR__.'/home/update.php';
 
 	if (is_file($file)){
 		require_once $file;
