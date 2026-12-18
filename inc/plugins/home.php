@@ -807,7 +807,11 @@ function home_update_check(){
 
 	if ($comparison > 0){
 		home_debug('Site Pages upgrade available.');
-		$page->output_alert("Site Pages upgrade available. <a href='index.php?module=config-plugins&action=update_home'>Click here to update</a>");
+		$page->output_alert("
+			<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
+			<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
+			<label for 'update'>Site Pages upgrade available.&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value='Update Now '>
+			</form>");
 	}
 	elseif ($comparison < 0){
 		home_debug('Site Pages downgrade detected.');
@@ -819,7 +823,11 @@ function home_update(){
 	if (HOME_MYBB->get_input('action') != 'update_home'){
 		return;
 	}
-
+	if (HOME_MYBB->request_method !== 'post' || !verify_post_check(HOME_MYBB->get_input('my_post_key'), true)){
+		flash_message('Security validation failed. Upgrade aborted.', 'error');
+		admin_redirect('index.php?module=config-plugins');
+		return;
+	}
 	try {
 		home_load_migrations();
 		\SitePages\Migrations\upgrade_installation();
