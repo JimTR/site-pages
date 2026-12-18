@@ -156,78 +156,6 @@ function home_install(){
 	}
 }
 
-function home_upgrade_installation(array $data, array $current_data): array {
-	// New tables must be handled by a migration, not by the fresh installer.
-	// Until migration-led table creation and verification are implemented, stop
-	// before applying any changes or recording an unsupported resource snapshot.
-	home_debug('Starting Site Pages upgrade.');
-	$new_tables = array_diff_key($data['tables'], $current_data['tables']);
-	if (!empty($new_tables)){
-		$names = implode(', ', array_column($new_tables, 'name'));
-		throw new RuntimeException("Site Pages: Migration-led table creation is not implemented yet: {$names}");
-	}
-
-	foreach ($current_data['tables'] as $key => $table){
-		if (!isset($data['tables'][$key]) || $data['tables'][$key]['name'] !== $table['name']){
-			throw new RuntimeException("Site Pages: Table removal or renaming requires a migration: {$table['name']}");
-		}
-	}
-
-	home_validate_required_tables($data['tables'], $current_data['tables']);
-
-	// Check unsupported changes before modifying the database.
-	foreach (array('blocks', 'pages', 'layouts') as $section){
-		if ($data[$section] !== $current_data[$section]){
-			throw new RuntimeException("Site Pages: Sample resource updates are not implemented yet: {$section}");
-		}
-	}
-
-	if (!isset($current_data['settings']) || !is_array($current_data['settings'])){
-		throw new RuntimeException('Site Pages: Missing or invalid installed settings definitions.');
-	}
-
-	$old_settings = $current_data['settings'];
-	$new_settings = $data['settings'];
-	$settings_changed = ($old_settings !== $new_settings);
-	unset($old_settings['home_disable'], $new_settings['home_disable']);
-
-	if ($old_settings !== $new_settings){
-		throw new RuntimeException('Site Pages: Settings updates are not implemented yet.');
-	}
-
-	if ($settings_changed && !isset($data['settings']['home_disable'])){
-		throw new RuntimeException('Site Pages: Missing control setting definition.');
-	}
-
-	foreach ($data as $section => $resources){
-		if (!array_key_exists($section, $current_data)){
-			home_debug("New section: {$section}");
-		}
-		elseif ($current_data[$section] !== $resources){
-			home_debug("Modified section: {$section}");
-		}
-		else {
-			home_debug("Unchanged section: {$section}");
-		}
-	}
-
-	$migration = home_load_migration_status();
-	home_load_migrations();
-
-	// Retain the existing schema updater for changes to previously installed
-	// tables until the migration system takes over schema changes.
-	if ($data['tables'] !== $current_data['tables']){
-		home_update_tables($data['tables'], $current_data['tables']);
-	}
-
-	if ($settings_changed){
-		home_install_settings(array($data['settings']['home_disable']));
-		rebuild_settings();
-	}
-
-	return \SitePages\Migrations\migrate_control($migration['id'], $migration['status']);
-}
-
 function home_install_tables(array $tables){
 	foreach ($tables as $table){
 		if (!HOME_DB->table_exists($table['name'])){
@@ -820,6 +748,7 @@ function home_update_check(){
 }
 
 function home_update(){
+	
 	if (HOME_MYBB->get_input('action') != 'update_home'){
 		return;
 	}
@@ -828,8 +757,28 @@ function home_update(){
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
+	
 	try {
 		home_load_migrations();
+		
+		if (!defined('HOME_UPDATE_VERSION')){
+			throw new RuntimeException('Site Pages: Missing or invalid update file.');
+		}
+		if (HOME_UPDATE_VERSION !== home_info()['version']){
+			throw new RuntimeException('Site Pages: Update file version does not match the plugin version.');
+		}
+		$version =  home_get_installed_version();
+		
+		$comparison = version_compare(HOME_UPDATE_VERSION, home_get_installed_version());
+		
+		if ($comparison === 0){
+			throw new RuntimeException('Site Pages: Plugin is already up to date.');
+		}
+
+		if ($comparison < 0){
+			throw new RuntimeException('Site Pages: Downgrades are not supported.');
+		}
+		
 		\SitePages\Migrations\upgrade_installation();
 	}
 	catch (Throwable $e){
@@ -842,6 +791,27 @@ function home_update(){
 	admin_redirect('index.php?module=config-plugins');
 }
 
+function home_get_installed_version(): string {
+	if (!HOME_DB->table_exists('pages_resources')){
+		throw new RuntimeException('Site Pages: Resource table is missing.');
+	}
+
+	$query = HOME_DB->simple_select('pages_resources', 'version', "active='1'");
+
+	if (HOME_DB->num_rows($query) != 1){
+		HOME_DB->free_result($query);
+		throw new RuntimeException('Site Pages: Invalid active resource snapshot.');
+	}
+
+	$version = HOME_DB->fetch_field($query, 'version');
+	HOME_DB->free_result($query);
+
+	if (!is_string($version) || trim($version) === ''){
+		throw new RuntimeException('Site Pages: Invalid installed version.');
+	}
+	
+	return $version;
+}
 /***********************************************************************
  *
  * 05 - DATABASE SCHEMA MANAGEMENT

@@ -5,6 +5,7 @@ namespace SitePages\Migrations;
 if (!defined('IN_MYBB')){
 	die('Direct initialization of this file is not allowed.');
 }
+define ("HOME_UPDATE_VERSION" , '1.06.3');
 
 function migrate_control(int $resource_id, array $status): array {
 
@@ -15,6 +16,7 @@ function migrate_control(int $resource_id, array $status): array {
 		'description' => 'Transfer Site Pages settings to pages_settings'
 	)
 );*/
+
 $migrations = array();
 	if (!isset($status['000']) || !is_array($status['000'])){
 		throw new \RuntimeException('Site Pages: Migration installation baseline is missing or invalid.');
