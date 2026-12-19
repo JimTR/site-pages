@@ -55,7 +55,7 @@ function toggleGroupDropdown() {
 function home_page_layout(page_id)
 {
     $.ajax({
-        url: 'index.php?module=pages/info&action=layout',
+        url: 'index.php?module=pages/pages&action=layout',
         type: 'POST',
         data: {
             id: page_id,

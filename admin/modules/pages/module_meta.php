@@ -4,31 +4,13 @@ if (!defined("IN_MYBB")) {
 	die("Direct initialization of this file is not allowed.<br /><br />Please make sure IN_MYBB is defined.");
 }
 
-function pages_meta()
-{
-	global $page, $lang, $plugins, $db;
+function pages_meta(){
+	global $page, $lang, $plugins, $mybb;
 
-	// Check whether the plugin is enabled.
-	$query = $db->simple_select(
-		'settings',
-		'value',
-		"name='home_disable'"
-	);
-
-	$disabled = $db->fetch_field($query, 'value');
-
-	if ($disabled !== '0') {
+	// The native MyBB control setting is separate from pages_settings.
+	if ((string)($mybb->settings['home_disable'] ?? '') !== '0'){
 		return false;
 	}
-
-	// Get the Site Pages settings group ID.
-	$query = $db->simple_select(
-		'settinggroups',
-		'gid',
-		"name='home'"
-	);
-
-	$gid = (int) $db->fetch_field($query, 'gid');
 
 	// Build the module menu.
 	$sub_menu = array();
@@ -36,39 +18,30 @@ function pages_meta()
 	$sub_menu['10'] = array(
 		'id' => 'block',
 		'title' => $lang->pages_add_block,
-		'link' => 'index.php?module=pages/info&action=addblock'
+		'link' => 'index.php?module=pages/blocks&action=addblock'
 	);
 
 	$sub_menu['20'] = array(
 		'id' => 'page',
 		'title' => $lang->pages_add_page,
-		'link' => 'index.php?module=pages/info&action=addpage'
+		'link' => 'index.php?module=pages/pages&action=addpage'
 	);
 
-	if ($gid > 0) {
-		$sub_menu['30'] = array(
-			'id' => 'settings',
-			'title' => $lang->pages_settings,
-			'link' => "index.php?module=config-settings&action=change&gid={$gid}"
-		);
-	}
+	$sub_menu['30'] = array(
+		'id' => 'settings',
+		'title' => $lang->pages_settings,
+		'link' => 'index.php?module=pages/settings'
+	);
 
 	$plugins->run_hooks('admin_pages_menu', $sub_menu);
 
 	// Register the Site Pages module in the Admin CP.
-	$page->add_menu_item(
-		$lang->pages_plugin,
-		'pages',
-		'index.php?module=pages',
-		70,
-		$sub_menu
-	);
+	$page->add_menu_item($lang->pages_plugin, 'pages', 'index.php?module=pages', 70, $sub_menu);
 
 	return true;
 }
 
-function pages_action_handler($action)
-{
+function pages_action_handler($action){
 	global $page, $lang, $plugins, $db;
 
 	$page->active_module = 'pages';
@@ -77,6 +50,18 @@ function pages_action_handler($action)
 		'info' => array(
 			'active' => 'info',
 			'file' => 'info.php'
+		),
+		'pages' => array(
+			'active' => 'pages',
+			'file' => 'pages.php'
+		),
+		'blocks' => array(
+			'active' => 'blocks',
+			'file' => 'blocks.php'
+		),
+		'settings' => array(
+			'active' => 'settings',
+			'file' => 'settings.php'
 		)
 	);
 
@@ -88,21 +73,12 @@ function pages_action_handler($action)
 	}
 
 	// Get the Site Pages template group ID.
-	$query = $db->simple_select(
-		'templategroups',
-		'gid',
-		"prefix='sitepages'"
-	);
+	$query = $db->simple_select('templategroups', 'gid', "prefix='sitepages'");
 
 	$group_id = (int) $db->fetch_field($query, 'gid');
 
 	// Get installed themes.
-	$query = $db->simple_select(
-		'themes',
-		'tid, name, properties',
-		'tid > 0',
-		array('order_by' => 'name')
-	);
+	$query = $db->simple_select('themes', 'tid, name, properties', 'tid > 0', array('order_by' => 'name'));
 
 	$sub_menu = array();
 

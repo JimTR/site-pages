@@ -42,3 +42,4 @@ $l['pages_blocks_position'] = "Position";
 $l['pages_add_page'] = "Add Page";
 $l['home_uninstall'] = 'Uninstall Site Pages';
 $l['home_uninstall_message'] = 'Are you sure you want to completely uninstall Site Pages? This will permanently remove all plugin data, templates, stylesheets and files.';
+$l['pages_settings_pending'] = "The Site Pages settings interface is not yet available.";
