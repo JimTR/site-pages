@@ -5,12 +5,16 @@ if (!defined("IN_MYBB")) {
 }
 
 function pages_meta(){
-	global $page, $lang, $plugins, $mybb;
+	global $page, $lang, $plugins, $mybb, $db;
 
 	// The native MyBB control setting is separate from pages_settings.
-	if ((string)($mybb->settings['home_disable'] ?? '') !== '0'){
-		return false;
-	}
+	$query = $db->simple_select('settings','value',"name='home_disable'");
+
+        $disabled = $db->fetch_field($query, 'value');
+
+        if ($disabled !== '0') {
+                return false;
+        }
 
 	// Build the module menu.
 	$sub_menu = array();

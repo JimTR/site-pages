@@ -6,11 +6,15 @@ if (!defined('IN_MYBB') || !defined('IN_ADMINCP')){
 
 // Initialize the common Site Pages ACP interface.
 function home_module_init(): array {
-	global $mybb, $page, $lang, $plugins;
+	global $mybb, $page, $lang, $plugins, $db;
 
-	if ((string)($mybb->settings['home_disable'] ?? '') !== '0'){
-		admin_redirect('index.php');
-	}
+	$query = $db->simple_select('settings','value',"name='home_disable'");
+
+        $disabled = $db->fetch_field($query, 'value');
+
+        if ($disabled !== '0') {
+                return false;
+        }
 
 	// MyBB automatically loads a language file named after the active action.
 	// All of our module actions share the existing pages_info language file.
