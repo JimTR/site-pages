@@ -500,6 +500,15 @@ array(
 		);
 		
 		
+	$data['settings']['home_mangle_breadcrumb'] = array(
+		'name' => 'home_mangle_breadcrumb',
+		'title' => 'Modify MyBB breadcrumbs',
+		'description' => 'Allow Site Pages to modify the MyBB breadcrumb navigation.',
+		'optionscode' => 'yesno',
+		'value' => '1',
+		'disporder' => 6
+	);
+
     // the gid will be added at activation time  apart from the forced setting for home_disable
     
     /* Default Blocks */
