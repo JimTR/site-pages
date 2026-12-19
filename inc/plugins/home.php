@@ -715,62 +715,91 @@ function home_validate_required_table_definitions(array $tables){
 function home_update_check(){
 	global $page;
 
-	$current_version = home_info()['version'];
+	$lock = false;
 
-	if (!HOME_DB->table_exists('pages_resources')){
-		return;
+	try {
+		$lock_file = MYBB_ROOT.'cache/.sitepages_upgrade.lock';
+		$lock = fopen($lock_file, 'c');
+
+		if ($lock === false){
+			throw new RuntimeException('Site Pages: Could not open upgrade lock file.');
+		}
+
+		if (!flock($lock, LOCK_SH | LOCK_NB, $would_block)){
+			if ($would_block){
+				$page->output_alert('Site Pages: An upgrade is already in progress.');
+				return;
+			}
+
+			throw new RuntimeException('Site Pages: Could not obtain shared upgrade lock.');
+		}
+
+		$current_version = home_info()['version'];
+		$working_version = home_get_installed_version();
+		$comparison = version_compare($current_version, $working_version);
+
+		if ($comparison > 0){
+			home_debug('Site Pages upgrade available.');
+
+			$page->output_alert("
+				<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
+				<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
+				<label for='update'>Site Pages upgrade available.&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value='Update Now'>
+				</form>");
+		}
+		elseif ($comparison < 0){
+			home_debug('Site Pages downgrade detected.');
+			$page->output_alert('The Site Pages plugin version is older than the installed resources. Downgrades are not supported.');
+		}
 	}
-
-	$query = HOME_DB->simple_select('pages_resources', 'version', "active='1'");
-
-	if (HOME_DB->num_rows($query) != 1){
-		HOME_DB->free_result($query);
-		return;
+	catch (Throwable $e){
+		home_debug($e->getMessage());
+		$page->output_alert($e->getMessage());
 	}
-
-	$working_version = HOME_DB->fetch_field($query, 'version');
-	HOME_DB->free_result($query);
-
-	$comparison = version_compare($current_version, $working_version);
-
-	if ($comparison > 0){
-		home_debug('Site Pages upgrade available.');
-		$page->output_alert("
-			<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
-			<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
-			<label for 'update'>Site Pages upgrade available.&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value='Update Now '>
-			</form>");
-	}
-	elseif ($comparison < 0){
-		home_debug('Site Pages downgrade detected.');
-		$page->output_alert('The Site Pages plugin version is older than the installed resources. Downgrades are not supported.');
+	finally {
+		if (is_resource($lock)){
+			fclose($lock);
+		}
 	}
 }
-
 function home_update(){
-	
 	if (HOME_MYBB->get_input('action') != 'update_home'){
 		return;
 	}
+
 	if (HOME_MYBB->request_method !== 'post' || !verify_post_check(HOME_MYBB->get_input('my_post_key'), true)){
 		flash_message('Security validation failed. Upgrade aborted.', 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
-	
+
+	$lock = false;
+
 	try {
 		home_load_migrations();
-		
+
 		if (!defined('HOME_UPDATE_VERSION')){
 			throw new RuntimeException('Site Pages: Missing or invalid update file.');
 		}
+
 		if (HOME_UPDATE_VERSION !== home_info()['version']){
 			throw new RuntimeException('Site Pages: Update file version does not match the plugin version.');
 		}
-		$version =  home_get_installed_version();
-		
-		$comparison = version_compare(HOME_UPDATE_VERSION, home_get_installed_version());
-		
+
+		$lock_file = MYBB_ROOT.'cache/.sitepages_upgrade.lock';
+		$lock = fopen($lock_file, 'c');
+
+		if ($lock === false){
+			throw new RuntimeException('Site Pages: Could not open upgrade lock file.');
+		}
+
+		if (!flock($lock, LOCK_EX | LOCK_NB)){
+			throw new RuntimeException('Site Pages: Could not obtain exclusive upgrade lock.');
+		}
+
+		$version = home_get_installed_version();
+		$comparison = version_compare(HOME_UPDATE_VERSION, $version);
+
 		if ($comparison === 0){
 			throw new RuntimeException('Site Pages: Plugin is already up to date.');
 		}
@@ -780,14 +809,18 @@ function home_update(){
 		}
 		
 		\SitePages\Migrations\upgrade_installation();
+
+		flash_message('Site Pages successfully updated.', 'success');
 	}
 	catch (Throwable $e){
 		flash_message($e->getMessage(), 'error');
-		admin_redirect('index.php?module=config-plugins');
-		return;
+	}
+	finally {
+		if (is_resource($lock)){
+			fclose($lock);
+		}
 	}
 
-	flash_message('Site Pages successfully Updated', 'success');
 	admin_redirect('index.php?module=config-plugins');
 }
 
