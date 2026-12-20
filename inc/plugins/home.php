@@ -135,6 +135,7 @@ function home_install(){
 		home_install_layouts($data['layouts']);
 		home_install_settings($data['settings']);
 		rebuild_settings();
+		home_get_settings(true);
 
 		$migration_status = array(
 			'000' => array(
@@ -328,6 +329,7 @@ function home_is_installed(){
 		}
 	}
 	else {
+		error_log(print_r(HOME_CACHE->read('sitepages_settings'), true));
 		home_set_damage_state(false);
 
 		if (empty(HOME_MYBB->input['action'])){
@@ -437,6 +439,7 @@ function home_uninstall(){
 
 	// Remove Site Pages control setting.
 	HOME_DB->delete_query('settings', "name='home_disable'");
+	HOME_CACHE->delete('sitepages_settings');
 	rebuild_settings();
 		// Remove plugin files and directories.
 	/*
@@ -703,6 +706,23 @@ function home_validate_required_table_definitions(array $tables){
 	}
 }
 
+function home_get_settings($rebuild = false){
+	if (!$rebuild){
+		$settings = HOME_CACHE->read('sitepages_settings');
+		if (is_array($settings)){
+			return $settings;
+		}
+	}
+
+	$rebuild_settings = array();
+	$query = HOME_DB->simple_select('pages_settings', 'name, value');
+	while ($settings = HOME_DB->fetch_array($query)){
+		$rebuild_settings[$settings['name']] = $settings['value'];
+	}
+	HOME_DB->free_result($query);
+	HOME_CACHE->update('sitepages_settings', $rebuild_settings);
+	return $rebuild_settings;
+}
 
 /***********************************************************************
  *
@@ -1988,18 +2008,20 @@ function home_generate_modal($title, $content, $close_function){
 
 function home_mangle_nav() {
 	global $mybb, $navbits, $home_codename;
-	 if(home_is_navman_active()){
+	 $settings = home_get_settings();
+	 if(home_is_navman_active() ||  $settings['home_mangle_breadcrumb'] == 0 ) {
 		  return;
 	 }
-	$home_url = trim($mybb->settings["{$home_codename}_home_page"]);
+	
+	$home_url = trim($settings["{$home_codename}_home_page"]);
 
 	if ($home_url === '') {
 		$home_url = $mybb->settings['bburl'].'/index.php';
 	}
-
-	$home_hide_breadcrumb = (int) $mybb->settings["{$home_codename}_home_hide_breadcrumb"];
-	$home_title = $mybb->settings["{$home_codename}_home_title"];
-	$forum_title = $mybb->settings["{$home_codename}_forum_title"];
+	
+	$home_hide_breadcrumb = (int) $settings["{$home_codename}_home_hide_breadcrumb"];
+	$home_title = $settings["{$home_codename}_home_title"];
+	$forum_title = $settings["{$home_codename}_forum_title"];
 
 	$home_parts = parse_url($home_url);
 	$home_path = $home_parts['path'] ?? '';
@@ -2007,7 +2029,7 @@ function home_mangle_nav() {
 	$home_script = basename($home_path);
 
 	$home_host = $home_parts['host'] ?? '';
-	$forum_host = parse_url($mybb->settings['bburl'], PHP_URL_HOST);
+	$forum_host = parse_url($settings['bburl'], PHP_URL_HOST);
 
 	$is_local_home = empty($home_host) || strcasecmp($home_host, $forum_host) === 0;
 	$is_home = $is_local_home && $home_script === THIS_SCRIPT;
@@ -2016,7 +2038,7 @@ function home_mangle_nav() {
 
 	$home_scripts = array_map(
 		'trim',
-		explode(',', $mybb->settings["{$home_codename}_files"])
+		explode(',', $settings["{$home_codename}_files"])
 	);
 
 	array_splice($navbits, 0);
