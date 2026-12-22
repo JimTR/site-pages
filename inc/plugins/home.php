@@ -98,7 +98,7 @@ function home_info() {
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.06.2',
+		"version"		=> '1.06.4',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -175,6 +175,7 @@ function home_install_blocks(array $blocks){
 			'content' => HOME_DB->escape_string($block['content']),
 			'block' => HOME_DB->escape_string($block['block']),
 			'enabled' => (int)$block['enabled'],
+			'php_enabled' => (int)($block['php_enabled'] ?? 0),
 			'visible' => HOME_DB->escape_string($block['visible'])
 		);
 
@@ -803,7 +804,7 @@ function home_update(){
 		}
 
 		if (HOME_UPDATE_VERSION !== home_info()['version']){
-			throw new RuntimeException('Site Pages: Update file version does not match the plugin version.');
+			throw new RuntimeException('Site Pages: Update file version does not match the plugin version.'.HOME_UPDATE_VERSION." Expected ".home_info()['version'] );
 		}
 
 		$lock_file = MYBB_ROOT.'cache/.sitepages_upgrade.lock';
