@@ -24,6 +24,7 @@ $data['tables']['blocks']['mysql'] = array(
 		'content' => 'text NOT NULL',
 		'block' => 'text NOT NULL',
 		'enabled' => 'TINYINT(1) NOT NULL DEFAULT 0',
+		'php_enabled' => 'TINYINT(1) NOT NULL DEFAULT 0',
 		'visible' => 'varchar(100) NOT NULL'
 	),
 	'keys' => array(
@@ -42,6 +43,7 @@ $data['tables']['blocks']['pgsql'] = array(
 		'content' => 'TEXT NOT NULL',
 		'block' => 'TEXT NOT NULL',
 		'enabled' => 'SMALLINT NOT NULL DEFAULT 0',
+		'php_enabled' => 'SMALLINT NOT NULL DEFAULT 0',
 		'visible' => 'VARCHAR(100) NOT NULL'
 	),
 	'keys' => array(),
@@ -57,6 +59,7 @@ $data['tables']['blocks']['sqlite'] = array(
 		'content' => 'TEXT NOT NULL',
 		'block' => 'TEXT NOT NULL',
 		'enabled' => 'INTEGER NOT NULL DEFAULT 0',
+		'php_enabled' => 'INTEGER NOT NULL DEFAULT 0',
 		'visible' => 'VARCHAR(100) NOT NULL'
 	),
 	'keys' => array(),
@@ -323,15 +326,16 @@ $data['templates']['main']['content'] = <<<'HTML'
 </html>
 HTML; // content
 $data['templates']['side_block']['name'] = "sitepages_block";
-$data['templates']['side_block']['content'] ='<div id="side-block">Side block</div>';
+$data['templates']['side_block']['content'] = '<div class="sp-block-wrap">{$block_content}</div>';
 $data['templates']['full_block']['name'] = "sitepages_fullblock";
-$data['templates']['full_block']['content'] ='<div id="full-block">Full Block</div>';
+$data['templates']['full_block']['content'] = '<div class="sp-block-wrap sp-block-full">{$block_content}</div>';
 
 /* Sample Blocks */
 $data['blocks']['welcome'] = array(
 	'name' => 'sample_welcome',
 	'title' => 'Welcome',
 	'show_title' => 1,
+	'php_enabled' => 1,
 	'content' => <<<'HTML'
 <div class="hello">
 	Welcome <b>{$mybb->user['username']}</b>
@@ -342,7 +346,7 @@ HTML,
 global $mybb;
 PHP,
 	'enabled' => 1,
-	'visible' => ''
+	'visible' => '4'
 );
 
 /* sample Pages  */
@@ -368,8 +372,8 @@ PHP,
 	'enabled' => 1,
 	'php_enabled' => 1,
 	'show_blocks' => 1,
-	'visible' => '',
-	'is_default' => 0
+	'visible' => '4',
+	'is_default' => 1
 );
 
 /* sample layout */
@@ -377,7 +381,7 @@ PHP,
 $data['layouts']['welcome'] = array(
 	'page' => 'welcome',
 	'block' => 'sample_welcome',
-	'zone' => 0,
+	'zone' => 1,
 	'display_order' => 1
 );
 
@@ -445,7 +449,7 @@ array(
         'description' => 'Internal Site Pages activation and integrity state..',
         'optionscode' => 'text',
         'value'       => 0,
-        'disporder'   => 1,
+        'disporder'   => 2,
         'gid'         => 0
     );
    $data['settings']['home_title'] =
@@ -455,7 +459,7 @@ array(
 		"description" => "The text displayed for the website Home breadcrumb.",
 		"optionscode" => "text",
 		"value" => "Home",
-		 'disporder'   => 2,
+		 'disporder'   => 3,
 		'gid'	=> ''
 	);
 	$data['settings']['home_home_page'] =
@@ -464,8 +468,8 @@ array(
 			"title" => "Home page URL",
 			"description" => "The text displayed for the forum section breadcrumb when navigating pages that are not listed as direct links under Home.",
 			"optionscode" => "text",
-			"value" => "",
-			 'disporder'   => 3,
+			"value" => "home.php",
+			 'disporder'   => 4,
 			'gid'	=> ''
 		);
 		$data['settings']['home_forum_title'] =
@@ -475,7 +479,7 @@ array(
 			"description" => "This setting will display on the navigation as the link text for index.php if you are using a different script as your home page",
 			"optionscode" => "text",
 			"value" =>'Forums',
-			 'disporder'   => 4,
+			 'disporder'   => 5,
 			'gid'	=> ''
 		);
 		$data['settings']['home_home_hide_breadcrumb'] =
@@ -485,7 +489,7 @@ array(
 			"description" => "Hide the Home breadcrumb when viewing the configured home page.",
 			"optionscode" => "yesno",
 			"value" => 0,
-			 'disporder'   => 5,
+			 'disporder'   => 6,
 			'gid'	=> ''
 		);
 		$data['settings']['home_files'] =
@@ -495,18 +499,17 @@ array(
 			"description" => "Add scripts that will <b>NOT</b> have the forum link added to the navigation. seperate each script with a comma.<br>This has no bearing if you use index.php as your home page ",
 			"optionscode" => "text",
 			"value" => "",
-			 'disporder'   => 6,
+			 'disporder'   => 7,
 			'gid'	=> ''
 		);
-		
-		
+			
 	$data['settings']['home_mangle_breadcrumb'] = array(
 		'name' => 'home_mangle_breadcrumb',
 		'title' => 'Modify MyBB breadcrumbs',
 		'description' => 'Allow Site Pages to modify the MyBB breadcrumb navigation.',
 		'optionscode' => 'yesno',
 		'value' => '1',
-		'disporder' => 6
+		'disporder' => 1
 	);
 
     // the gid will be added at activation time  apart from the forced setting for home_disable
