@@ -130,6 +130,7 @@ function home_save_object($data) {
 				'php'         => $db->escape_string($data['php']),
 				'enabled'     => (int) $data['enabled'],
 				'visible'     => $db->escape_string($visible),
+				'php_enabled' => ((int)($data['php_enabled'] ?? 0) === 1) ? 1 : 0,
 				'is_default'  => (int) $data['is_default']
 			);
 			if ((int) $data['is_default'] === 1) {
@@ -159,6 +160,7 @@ function home_save_object($data) {
 				'php'         => $db->escape_string($data['php']),
 				'enabled'     => (int) $data['enabled'],
 				'visible'     => $db->escape_string($visible),
+				'php_enabled' => ((int)($data['php_enabled'] ?? 0) === 1) ? 1 : 0,
 				'is_default'  => (int) $data['is_default']
 			);
 			if ($id < 1) {
