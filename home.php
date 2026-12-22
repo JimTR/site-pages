@@ -52,8 +52,9 @@ $bottomblocks = '';
 
 
 require_once MYBB_ROOT.'inc/plugins/home/frontend.php';
+$zones = home_render_blocks((int)$current_page['id']);
 
-$main = home_render_page($current_page['content']);
+$main = home_render_page($current_page, $zones);
 
 $plugins->run_hooks("home_end");
 
