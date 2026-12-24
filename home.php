@@ -25,6 +25,7 @@ if (!isset($parser)){
 if($mybb->settings['home_disable']){ redirect("/index.php");}
 $plugins->run_hooks("pages_start");
 $load_page = $mybb->get_input('page');
+
 if ($load_page === ''){
 	$where = "is_default='1'";
 }
@@ -40,7 +41,9 @@ $db->free_result($query);
 if (!$current_page || (int)$current_page['enabled'] !== 1){
 	redirect('index.php');
 }
-
+if ($load_page !== ''){
+	add_breadcrumb(htmlspecialchars_uni($current_page['title']), 'home.php?page='.rawurlencode($current_page['name']));
+}
 if (!is_member($current_page['visible'])){
 	error_no_permission();
 }
@@ -55,7 +58,7 @@ require_once MYBB_ROOT.'inc/plugins/home/frontend.php';
 $zones = home_render_blocks((int)$current_page['id']);
 
 $main = home_render_page($current_page, $zones);
-
+error_log(print_r($navbits, true));
 $plugins->run_hooks("home_end");
-
+error_log(print_r($navbits, true));
 output_page($main);
