@@ -71,8 +71,8 @@ if(defined("IN_ADMINCP")){
 	$plugins->add_hook("admin_config_plugins_begin", "home_load_acp_assets", 20);
 }
 $plugins->add_hook("build_friendly_wol_location_end", "home_online_activity");
-$plugins->add_hook($calling_hook, 'home_mangle_nav');
-
+//$plugins->add_hook($calling_hook, 'home_mangle_nav');
+$plugins->add_hook('pre_parse_page', 'home_mangle_nav');
 /***********************************************************************
  *
  * 02 - PLUGIN LIFECYCLE
@@ -2021,6 +2021,7 @@ function home_mangle_nav() {
 	}
 	
 	$home_hide_breadcrumb = (int) $settings["{$home_codename}_home_hide_breadcrumb"];
+	
 	$home_title = $settings["{$home_codename}_home_title"];
 	$forum_title = $settings["{$home_codename}_forum_title"];
 
@@ -2030,27 +2031,41 @@ function home_mangle_nav() {
 	$home_script = basename($home_path);
 
 	$home_host = $home_parts['host'] ?? '';
-	$forum_host = parse_url($settings['bburl'], PHP_URL_HOST);
+	$forum_host = parse_url($mybb->settings['bburl'], PHP_URL_HOST);
 
 	$is_local_home = empty($home_host) || strcasecmp($home_host, $forum_host) === 0;
 	$is_home = $is_local_home && $home_script === THIS_SCRIPT;
-
 	$tmp_navbits = $navbits;
 
 	$home_scripts = array_map(
 		'trim',
 		explode(',', $settings["{$home_codename}_files"])
 	);
+	
+	if ($is_home){
+	$navbits[0] = array(
+		'name' => $home_title,
+		'url' => $home_url
+	);
 
-	array_splice($navbits, 0);
-
-	if (
-		$is_home &&
-		$home_query === ($_SERVER['QUERY_STRING'] ?? '') &&
-		$home_hide_breadcrumb
-	) {
-		return;
+	if ($home_query === ($_SERVER['QUERY_STRING'] ?? '')){
+		if ($home_hide_breadcrumb){
+			$navbits = array(array('name' => '', 'url' => ''));
+		}
+		else {
+			$navbits = array($navbits[0]);
+		}
 	}
+
+	return;
+}
+
+array_splice($navbits, 0);
+
+if ($is_home && 	$home_query === ($_SERVER['QUERY_STRING'] ?? '') &&	$home_hide_breadcrumb){
+	$navbits[0] = array('name' => '', 'url' => '');
+	return;
+}
 	if ($is_home) {
 	$navbits[0]['name'] = $home_title;
 	$navbits[0]['url'] = $home_url;

@@ -24,7 +24,7 @@ function home_render_block($block){
 	// no testing  for length or enabled
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
 	$php_output = '';
-	if ($php !== ''){
+	if ((int)$block['php_enabled'] === 1 && $php !== ''){
 		ob_start();
 
 		try {
