@@ -10,6 +10,7 @@ $sub_tabs = home_module_init();
 
 // The settings UI will be implemented separately, after testing the new routing.
 $page->add_breadcrumb_item($lang->pages_settings, '');
+$page->extra_header .= '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
 $page->output_header($lang->pages_settings);
 $page->output_nav_tabs($sub_tabs, 'settings');
 
@@ -24,8 +25,25 @@ $form_container = new FormContainer($lang->pages_settings);
 foreach ($settings as $setting){
 	$name = "settings[{$setting['id']}]";
 	$value = $setting['value'];
+	$lines = explode("\n", $setting['optionscode']);
+	$type = trim(array_shift($lines));
+	$options = array();
+	foreach ($lines as $line){
+		$parts = explode('=', $line, 2);
+		if (count($parts) !== 2){
+			continue;
+		}
 
-	switch ($setting['optionscode']){
+		$key = trim($parts[0]);
+		$val = trim($parts[1]);
+
+		if (in_array($key, array('min', 'max', 'step'), true)){
+			if (is_numeric($val) || ($key === 'step' && $val === 'any')){
+			$options[$key] = $val;
+			}
+		}	
+	}
+	switch ($type){
 		case 'text':
 			$field = $form->generate_text_box($name, $value);
 			break;
@@ -33,7 +51,11 @@ foreach ($settings as $setting){
 		case 'yesno':
 			$field = $form->generate_yes_no_radio($name, $value);
 			break;
-
+		case 'numeric':
+			$options['class'] = 'sp-setting-numeric';
+			$field = $form->generate_numeric_field($name, $value, $options);
+			break;
+			
 		default:
 			$field = 'Unsupported setting type';
 			break;
@@ -62,13 +84,12 @@ function home_save_settings(array $settings, array $submitted): void {
 		if ($setting['name'] === 'home_disable'){
 			continue;
 		}
-
-		$type = $setting['optionscode'];
-
-		if (!in_array($type, array('text', 'yesno'), true)){
+		$field = home_parse_setting_options($setting);
+				
+		if (!in_array($field['type'], array('text', 'yesno', 'numeric'), true)){
 			continue;
 		}
-
+		
 		$id = (int)$setting['id'];
 		$allowed[$id] = true;
 
@@ -78,12 +99,27 @@ function home_save_settings(array $settings, array $submitted): void {
 		}
 
 		$value = $submitted[$id];
-
-		if ($type === 'yesno' && !in_array($value, array('0', '1'), true)){
+		
+		if ($field['type'] === 'yesno' && !in_array($value, array('0', '1'), true)){
 			flash_message('Invalid Yes/No setting value.', 'error');
 			admin_redirect($return_url);
 		}
+		if ($field['type'] === 'numeric'){
+			if (!is_numeric($value) || !is_finite((float)$value)){
+				flash_message('Invalid numeric setting value.', 'error');
+				admin_redirect($return_url);
+			}
 
+		$number = (float)$value;
+
+			if (
+				(isset($field['options']['min']) && $number < (float)$field['options']['min']) ||
+				(isset($field['options']['max']) && $number > (float)$field['options']['max'])
+			){
+				flash_message('Numeric setting value is outside the permitted range.', 'error');
+				admin_redirect($return_url);
+			}
+		}
 		if ($value !== (string)$setting['value']){
 			$changes[$id] = $value;
 		}
@@ -117,4 +153,29 @@ function home_save_settings(array $settings, array $submitted): void {
 
 	flash_message($lang->pages_settings_updated, 'success');
 	admin_redirect($return_url);
+}
+
+function home_parse_setting_options($setting){
+	$lines = explode("\n", $setting['optionscode']);
+	$type = trim(explode("\n", $setting['optionscode'], 2)[0]);
+	$options = array();
+	foreach ($lines as $line){
+		$parts = explode('=', $line, 2);
+		if (count($parts) !== 2){
+			continue;
+		}
+
+		$key = trim($parts[0]);
+		$val = trim($parts[1]);
+
+		if (in_array($key, array('min', 'max', 'step'), true)){
+			if (is_numeric($val) || ($key === 'step' && $val === 'any')){
+			$options[$key] = $val;
+			}
+		}	
+	}
+	 
+	$setting_return['type'] = $type;
+	$setting_return['options'] = $options;
+	return $setting_return;
 }

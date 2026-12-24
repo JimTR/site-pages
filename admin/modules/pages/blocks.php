@@ -213,6 +213,7 @@ function home_action_block_form(int $id = 0) {
 			'content' => '',
 			'block' => '',
 			'enabled' => 0,
+			'php_enabled' => 0,
 			'visible' => '2,3,4,5,6'
 		);
 
@@ -239,6 +240,8 @@ function home_action_block_form(int $id = 0) {
 	$blockenabled_yes = array();
 	$titleenabled_no = array();
 	$titleenabled_yes = array();
+	$php_yes = ($block_data['php_enabled'] == 1);
+	$php_no = !$php_yes;
 	if ($block_data['enabled'] == "0") {
 		$blockenabled_no['checked'] = true;
 	}
@@ -315,7 +318,9 @@ function home_action_block_form(int $id = 0) {
 	$name = "<span style='padding-right:7%;'><b>Name</b></span>";
 	$name .= $is_new ? $form->generate_text_box('name', $block_data['name'], array('id' => 'name','class' => 'name-input')) : htmlspecialchars_uni($block_data['name']);
 	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>Page HTML Markup</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>This forms the primary rendering container layout area of your public page.</div>" . $form->generate_text_area('content', $block_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
-	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>PHP Code</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>php code that is used with HTML markup</div>".$form->generate_text_area('block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
+	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
+	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
+	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>PHP Code Enabled</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>php code that is used with HTML markup</div>".$form->generate_text_area('block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
 	echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
 	echo $form->generate_hidden_field('return_url',$_SERVER['QUERY_STRING']);
 	echo $form->generate_hidden_field('do',$do);
@@ -324,7 +329,7 @@ function home_action_block_form(int $id = 0) {
 	$title = "<span><b>{$lang->pages_blocks_title}</b> <em class='red'>*</em></span><span style='padding-left:10px'>".$form->generate_text_box('title', $block_data['title'], array('id' => 'title','style' => 'width:fit-content;'), 'title')."</span>";
 	$enabled = "<span><b>{$lang->pages_blocks_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('enabled', '1', $lang->pages_blocks_yes, $blockenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('enabled', '0', $lang->pages_blocks_no, $blockenabled_no)."</span>";
 	$title_enabled = "<span><b>{$lang->pages_title_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('show_title', '1', $lang->pages_blocks_yes, $titleenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('show_title', '0', $lang->pages_blocks_no, $titleenabled_no)."</span>";
-
+	
 	$row ="<div class='block-form-details'>
 	<div class='block-field'>
 		$title

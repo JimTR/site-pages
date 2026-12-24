@@ -216,3 +216,10 @@ div.CodeMirror span.CodeMirror-matchingbracket {
 .name-input{
      width: 70% !important;
 }
+input.sp-setting-numeric {
+	width: 75px;
+}
+grid-template-columns:
+	min(var(--sp-left-width), 30%)
+	minmax(0, 1fr)
+	min(var(--sp-right-width), 30%);

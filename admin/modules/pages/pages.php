@@ -187,7 +187,9 @@ function home_action_page_form(int $id = 0){
 			'php_enabled' => 0,
 			'show_blocks' => 0,
 			'visible'     => '1,2,3,5,6,7',
-			'is_default'  => 0
+			'is_default'  => 0,
+			'left_width' => 0,
+			'right_width' => 0
 		);
 		$do = 'newpage';
 		$button_text = $lang->pages_add_page;
@@ -260,9 +262,12 @@ function home_action_page_form(int $id = 0){
 	$slug_field = "<span class='label'>{$lang->pages_pages_name} <em class='red'>*</em></span><div class='control'>" . $form->generate_text_box('name', $page_data['name'], array('id' => 'name', 'style'=>'width:60%;')) . "</div>";
 	$enabled_field = "<span class='label-option'>{$lang->pages_pages_isenabled}</span><div class='control-option'>" . $form->generate_radio_button('enabled', '1', $lang->pages_pages_yes, array('checked' => $enabled_yes)) . "" . $form->generate_radio_button('enabled', '0', $lang->pages_pages_no, array('checked' => $enabled_no)) . "</div>";
 	$default_field = "<span class='label-option'>{$lang->pages_default}</span><div class='control-option'>" . $form->generate_radio_button('is_default', '1', "Yes", array('checked' => $default_yes)) . "" . $form->generate_radio_button('is_default', '0', "No", array('checked' => $default_no)) . "</div>";
+	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Left Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],array('style'=>'width:60px;','min' => 0))."</div>";
+	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Right Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],array('style'=>'width:60px;','min' => 0))."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
 	$form_container->output_row("", "", "<div style='float:left;width:20%'>$title_field</div><div style='float:left;width:20%'>$slug_field</div><div style='float:left;width:15%'>$enabled_field</div><div style='float:left;width:15%'>$default_field</div><div style='float:left;width:15%'>$visible_field</div>", '');
+	$form_container->output_row("","","<div style='float:left;font-weight:bold;'>Block Widths</div><div style='float:left;width:50%;'>$left_width $right_width<span style='padding-left:4%;'>Widths in pixels. Enter <b>0</b> to use the global default.</span></div>");
 	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>Page HTML Markup</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>This forms the primary rendering container layout area of your public page.</div>" . $form->generate_text_area('content', $page_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
 	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>PHP Code Enabled</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>php code that is used with HTML markup</div>".$form->generate_text_area('php', $page_data['php'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
 	$form_container->output_row("","","$html_content $php_field");

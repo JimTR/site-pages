@@ -131,7 +131,9 @@ function home_save_object($data) {
 				'enabled'     => (int) $data['enabled'],
 				'visible'     => $db->escape_string($visible),
 				'php_enabled' => ((int)($data['php_enabled'] ?? 0) === 1) ? 1 : 0,
-				'is_default'  => (int) $data['is_default']
+				'is_default'  => (int) $data['is_default'],
+				'left_width' => max(0, (int)($data['left_width'] ?? 0)),
+				'right_width' => max(0, (int)($data['right_width'] ?? 0)),
 			);
 			if ((int) $data['is_default'] === 1) {
 				$db->update_query('pages_pages', array('is_default' => 0), "is_default='1'");
@@ -161,7 +163,9 @@ function home_save_object($data) {
 				'enabled'     => (int) $data['enabled'],
 				'visible'     => $db->escape_string($visible),
 				'php_enabled' => ((int)($data['php_enabled'] ?? 0) === 1) ? 1 : 0,
-				'is_default'  => (int) $data['is_default']
+				'is_default'  => (int) $data['is_default'],
+				'left_width' => max(0, (int)($data['left_width'] ?? 0)),
+				'right_width' => max(0, (int)($data['right_width'] ?? 0)),
 			);
 			if ($id < 1) {
 				flash_message('Invalid page ID.', 'error');
@@ -300,6 +304,7 @@ function home_save_object($data) {
 				'content' => $db->escape_string($data['content']),
 				'block' => $db->escape_string($data['block']),
 				'enabled' => isset($data['enabled']) ? (int) $data['enabled'] : 0,
+				'php_enabled' => isset($data['php_enabled']) ? (int) $data['php_enabled'] : 0,
 				'visible' => $db->escape_string($visible)
 			);
 			$db->insert_query('pages_blocks', $insert_data);
@@ -341,6 +346,7 @@ function home_save_object($data) {
 				'content' => $db->escape_string($data['content'] ?? ''),
 				'block' => $db->escape_string($data['block'] ?? ''),
 				'enabled' => isset($data['enabled']) ? (int) $data['enabled'] : 0,
+				'php_enabled' => isset($data['php_enabled']) ? (int) $data['php_enabled'] : 0,
 				'visible' => $db->escape_string($visible)
 			);
 			$db->update_query('pages_blocks', $update_data, "id='{$id}'");
