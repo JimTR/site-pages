@@ -2110,7 +2110,7 @@ function home_online_activity(&$pluginargs) {
 			$friendly_name = ucwords(str_replace(['-', '_'], ' ', $page_key));
 
 			// Set the dynamic output string location cleanly
-			$pluginargs['location_name'] = "Viewing <a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
+			$pluginargs['location_name'] = "Viewing Page <a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
 		} else {
 			// Default Fallback: Just plain home.php
 			if (!isset($lang->viewing_home)) {

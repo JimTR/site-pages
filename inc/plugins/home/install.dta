@@ -313,28 +313,34 @@ $data['templates']['main']['content'] = <<<'HTML'
 <body>
 {$header}
 {$topblocks}
-<main class="sp-layout-page">
-	<aside class="sp-col sp-col-left">
-		{$leftblocks}
-	</aside>
+<main class="{$layout_class}" style="--sp-left-width:{$page['left_width']}px; --sp-right-width:{$page['right_width']}px;">
 
 	<section class="sp-col sp-col-center">
 		{$centerblocks}
 	</section>
 
+	<aside class="sp-col sp-col-left">
+		{$leftblocks}
+	</aside>
+
 	<aside class="sp-col sp-col-right">
 		{$rightblocks}
 	</aside>
+
 </main>
+
 {$bottomblocks}
 {$footer}
 </body>
 </html>
 HTML; // content
 $data['templates']['side_block']['name'] = "sitepages_block";
-$data['templates']['side_block']['content'] = '<div class="sp-block-wrap">{$block_content}</div>';
+$data['templates']['side_block']['content'] = '<div class="sp-block-wrap">
+	<div style="font-weight:bold;font-size:16px;">{$block_title}</div>
+	{$block_content}
+</div>';
 $data['templates']['full_block']['name'] = "sitepages_fullblock";
-$data['templates']['full_block']['content'] = '<div class="sp-block-wrap sp-block-full">{$block_content}</div>';
+$data['templates']['full_block']['content'] = '<div class="sp-block-wrap sp-block-full"><div style="font-weight:bold;font-size:16px;">{$block_title}</div>{$block_content}</div>';
 
 /* Sample Blocks */
 $data['blocks']['welcome'] = array(
@@ -395,55 +401,98 @@ $data['layouts']['welcome'] = array(
 
 $data['css']['main'] = 
 	array(
-	'name' => "site.css",
+	'name' => "site-pages.css",
 	'content' => "/* 1. Base Framework Setup */
-	.sp-layout-page {
-	display: block; /* Falls back to plain full width rows if side columns are empty */
+.sp-layout-page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px 24px;
 	width: 100%;
+	align-items: start;
 }
 
 .sp-col-left, .sp-col-right {
-	
 }
 
 .sp-col {
 	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.sp-block-wrap {
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: 100%;
+	margin-bottom: 12px;
+	overflow-x: auto;
+}
+.sp-col-center {
+	max-width: 100%;
+	overflow-x: auto;
+}
+.sp-layout-page:not(.sp-has-left) > .sp-col-left,
+.sp-layout-page:not(.sp-has-right) > .sp-col-right {
+	display: none;
+}
+
+.sp-block-wrap img {
+	max-width: 100%;
+	height: auto;
 }
 
 /* 2. Standard 3-Column Desktop Grid Framework */
 @media (min-width: 992px) {
-	.sp-layout-page {
-		display: grid !important;
-		grid-template-columns: 12% 1fr 12%;
-		gap: 0%;
-		padding-top: 0%;
-		align-items: start;
-	}
+	.sp-col-left {
+		grid-area: left;
+}
 
-	.sp-layout-page .sp-col-center {
-		display: block !important;
-		margin: 0 !important;
-		padding: 0 !important;
-		margin-top: calc(-4vh) !important;
-	}
-	
-	/* 3. THE MAGIC FIX: Dynamic Empty Structural Overrides */
-	/* If a sub-page leaves the block wrappers completely empty, collapse the grid track layout to 100% width automatically */
-	.sp-layout-page:not(:has(.sp-block-wrap)) {
-		display: block !important;
-	}
-	
-	.sp-layout-page:not(:has(.sp-block-wrap)) .sp-col-center {
-		margin-top: 0 !important; /* Disables the -4vh on non-portal pages */
-		width: 100% !important;   /* Forces normal wide display tracking */
-	}
+.sp-col-center {
+		grid-area: center;
+}
 
-	/* Extra safety for legacy browsers lacking full ':has()' support */
-	.sp-col-left[style*='display: none'],
-	.sp-col-left[style*='display:none'] {
-		display: none !important;
-		grid-column: 1 / 1;
-	}
+.sp-col-right {
+		grid-area: right;
+}
+
+.sp-layout-page {
+		grid-template-areas: 'center';
+}
+
+.sp-layout-page.sp-has-left {
+		grid-template-areas: 'left center';
+		grid-template-columns: min(var(--sp-left-width, 250px), 20%) minmax(0, 1fr);
+}
+
+.sp-layout-page.sp-has-right {
+		grid-template-areas: 'center right';
+		grid-template-columns: minmax(0, 1fr) min(var(--sp-right-width, 250px), 20%);
+}
+
+.sp-layout-page.sp-has-left.sp-has-right {
+		grid-template-areas: 'left center right';
+		grid-template-columns: min(var(--sp-left-width, 250px), 20%) minmax(0, 1fr) min(var(--sp-right-width, 250px), 20%);
+}
+
+
+}
+
+.sp-block-error {
+	box-sizing: border-box;
+	padding: 10px;
+	margin-bottom: 10px;
+	border: 1px solid #c77;
+	border-radius: 4px;
+	background-color: #fff0f0;
+	color: #900;
+	overflow-wrap: anywhere;
+}
+
+.site-page-welcome > h1:first-child {
+	margin-top: 0;
+}
+
+.sp-block-full {
+	padding-bottom: 4px;
 }");	
 
 /* Settings */

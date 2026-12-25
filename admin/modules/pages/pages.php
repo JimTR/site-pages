@@ -249,6 +249,12 @@ function home_action_page_form(int $id = 0){
 			</label>';
 	}
 	$visible_field .= ' </div></div>';
+	$width_options = array(
+		'style' => 'width:60px;',
+		'min' => 0,
+		'max' => 1000,
+		'step' => 5
+	);
 	$page->add_breadcrumb_item($page_title);
 	$page->output_header($lang->pages_pages_edit);
 	$page->output_nav_tabs($sub_tabs, 'pages');
@@ -262,8 +268,8 @@ function home_action_page_form(int $id = 0){
 	$slug_field = "<span class='label'>{$lang->pages_pages_name} <em class='red'>*</em></span><div class='control'>" . $form->generate_text_box('name', $page_data['name'], array('id' => 'name', 'style'=>'width:60%;')) . "</div>";
 	$enabled_field = "<span class='label-option'>{$lang->pages_pages_isenabled}</span><div class='control-option'>" . $form->generate_radio_button('enabled', '1', $lang->pages_pages_yes, array('checked' => $enabled_yes)) . "" . $form->generate_radio_button('enabled', '0', $lang->pages_pages_no, array('checked' => $enabled_no)) . "</div>";
 	$default_field = "<span class='label-option'>{$lang->pages_default}</span><div class='control-option'>" . $form->generate_radio_button('is_default', '1', "Yes", array('checked' => $default_yes)) . "" . $form->generate_radio_button('is_default', '0', "No", array('checked' => $default_no)) . "</div>";
-	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Left Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],array('style'=>'width:60px;','min' => 0))."</div>";
-	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Right Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],array('style'=>'width:60px;','min' => 0))."</div>";
+	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Left Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],$width_options)."</div>";
+	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Right Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],$width_options)."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
 	$form_container->output_row("", "", "<div style='float:left;width:20%'>$title_field</div><div style='float:left;width:20%'>$slug_field</div><div style='float:left;width:15%'>$enabled_field</div><div style='float:left;width:15%'>$default_field</div><div style='float:left;width:15%'>$visible_field</div>", '');

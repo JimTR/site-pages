@@ -20,6 +20,9 @@ function home_render_block($block){
 			return;
 	}			
 	$content = $block['content'];
+	if ($block['show_title']){
+		$block_title = htmlspecialchars_uni($block['title']);
+	}
 	$php = trim($block['block']);
 	// no testing  for length or enabled
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
@@ -34,7 +37,8 @@ function home_render_block($block){
 		catch (\Throwable $e){
 			ob_end_clean();
 			error_log('Site Pages: '.$e->getMessage());
-			error('Unable to execute block PHP code.');
+			return '<div class="sp-block-error">Unable to render block:<b> '.htmlspecialchars_uni($block['title']).'</b></div>';
+			//error("Unable to execute block PHP code {$block['title']}");
 		}
 	}
 
@@ -98,7 +102,6 @@ $zone_names = array('top', 'left', 'right', 'bottom');
 		continue;
 	}
 
-	//$zones[$zone_names[$zone]] .= $block['content'];
 	$block['content'] = home_render_block($block);
 	$zones[$zone_names[$zone]] .= '<div class="sp-block-wrap">'.$block['content'].'</div>';
 }
@@ -148,7 +151,17 @@ function home_render_page(array $page, array $zones): string {
 	}
 
 	$template = $templates->get('sitepages_main', 0);
+	$layout_class = 'sp-layout-page';
 
+if (trim($leftblocks) !== ''){
+	$layout_class .= ' sp-has-left';
+}
+
+if (trim($rightblocks) !== ''){
+	$layout_class .= ' sp-has-right';
+}
+
+error_log($layout_class);
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($template, $delimiter));

@@ -116,6 +116,13 @@ function home_save_object($data) {
 				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
 				admin_redirect($return_url);
 			}
+			$left_width = $mybb->get_input('left_width', MyBB::INPUT_INT);
+			$right_width = $mybb->get_input('right_width', MyBB::INPUT_INT);
+
+			if ($left_width < 0 || $left_width > 1000 || $right_width < 0 || $right_width > 1000){
+				flash_message('Invalid block width.', 'error');
+				admin_redirect($return_url);
+			}
 			$name_sql = $db->escape_string($name);
 			$query = $db->simple_select('pages_pages', 'name', "name='{$name_sql}'");
 			$dup = $db->fetch_field($query, 'name');
@@ -173,6 +180,13 @@ function home_save_object($data) {
 			}
 			if (!$db->table_exists('pages_pages')) {
 				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
+				admin_redirect($return_url);
+			}
+			$left_width = $mybb->get_input('left_width', MyBB::INPUT_INT);
+			$right_width = $mybb->get_input('right_width', MyBB::INPUT_INT);
+
+			if ($left_width < 0 || $left_width > 1000 || $right_width < 0 || $right_width > 1000){
+				flash_message('Invalid block width.', 'error');
 				admin_redirect($return_url);
 			}
 			if ((int) $data['is_default'] === 1) {

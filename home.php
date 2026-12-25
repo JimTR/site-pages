@@ -37,6 +37,10 @@ else {
 $query = $db->simple_select('pages_pages', '*', $where);
 $current_page = $db->fetch_array($query);
 $db->free_result($query);
+$query = $db->simple_select('pages_settings', '*');
+while ($record = $db->fetch_array($query)){
+		$home_settings[$record['name']] = $record['value'];
+	}
 
 if (!$current_page || (int)$current_page['enabled'] !== 1){
 	redirect('index.php');
@@ -57,8 +61,17 @@ $bottomblocks = '';
 require_once MYBB_ROOT.'inc/plugins/home/frontend.php';
 $zones = home_render_blocks((int)$current_page['id']);
 
+if ((int)$current_page['left_width'] === 0){
+	$current_page['left_width'] = (int)$home_settings['home_default_left_width'];
+}
+
+if ((int)$current_page['right_width'] === 0){
+	$current_page['right_width'] = (int)$home_settings['home_default_right_width'];
+}
+
+
 $main = home_render_page($current_page, $zones);
-error_log(print_r($navbits, true));
+
 $plugins->run_hooks("home_end");
-error_log(print_r($navbits, true));
+
 output_page($main);
