@@ -20,9 +20,17 @@ function home_render_block($block){
 			return;
 	}			
 	$content = $block['content'];
-	if ($block['show_title']){
-		$block_title = htmlspecialchars_uni($block['title']);
+	$block_title = '';
+$block_title_class = '';
+
+if ((int)$block['show_title'] === 1){
+	$block_title = htmlspecialchars_uni($block['title']);
+
+	if (trim($block['content']) === '' && trim($block['block']) === ''){
+		$block_title_class = 'sp-block-heading';
 	}
+}
+	
 	$php = trim($block['block']);
 	// no testing  for length or enabled
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
@@ -53,13 +61,13 @@ function home_render_block($block){
 		error_log('Site Pages: '.$e->getMessage());
 		error('Unable to render block content.');
 	}
-
+	
 	$template = $templates->get($block_template, 0);
 	
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($template, $delimiter));
-
+	
 	try {
 		$main = eval("return <<<{$delimiter}\n".$template."\n{$delimiter};");
 	}
@@ -161,12 +169,12 @@ if (trim($rightblocks) !== ''){
 	$layout_class .= ' sp-has-right';
 }
 
-error_log($layout_class);
+//error_log($layout_class);
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($template, $delimiter));
-
-	try {
+	$page_title = $page['title'];
+		try {
 		$main = eval("return <<<{$delimiter}\n".$template."\n{$delimiter};");
 	}
 	catch (\ParseError $e){
