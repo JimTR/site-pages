@@ -200,7 +200,8 @@ $data['tables']['layout']['mysql'] = array(
 		'page_id' => 'INT UNSIGNED NOT NULL',
 		'block_id' => 'INT UNSIGNED NOT NULL',
 		'zone' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-		'display_order' => 'SMALLINT UNSIGNED NOT NULL DEFAULT 0'
+		'display_order' => 'SMALLINT UNSIGNED NOT NULL DEFAULT 0',
+		'title_mode' => 'TINYINT NOT NULL DEFAULT -1',
 	),
 	'keys' => array(
 		'PRIMARY KEY (`id`)',
@@ -220,7 +221,8 @@ $data['tables']['layout']['pgsql'] = array(
 		'page_id' => 'BIGINT NOT NULL',
 		'block_id' => 'BIGINT NOT NULL',
 		'zone' => 'SMALLINT NOT NULL DEFAULT 0',
-		'display_order' => 'INTEGER NOT NULL DEFAULT 0'
+		'display_order' => 'INTEGER NOT NULL DEFAULT 0',
+		'title_mode' => 'SMALLINT NOT NULL DEFAULT -1',
 	),
 	'keys' => array(
 		'CONSTRAINT '.TABLE_PREFIX.'pages_layout_page_block_zone UNIQUE (page_id, block_id, zone)'
@@ -241,7 +243,8 @@ $data['tables']['layout']['sqlite'] = array(
 		'page_id' => 'INTEGER NOT NULL',
 		'block_id' => 'INTEGER NOT NULL',
 		'zone' => 'INTEGER NOT NULL DEFAULT 0',
-		'display_order' => 'INTEGER NOT NULL DEFAULT 0'
+		'display_order' => 'INTEGER NOT NULL DEFAULT 0',
+		'title_mode' => 'INTEGER NOT NULL DEFAULT -1',
 	),
 	'keys' => array(
 		'UNIQUE (page_id, block_id, zone)'
@@ -307,7 +310,7 @@ $data['templates']['main']['name'] = "sitepages_main"; // actual template name
 $data['templates']['main']['content'] = <<<'HTML'
 <html>
 <head>
-<title>{$mybb->settings["bbname"]}</title>
+<title>{$page_title} - {$mybb->settings["bbname"]}</title>
 {$headerinclude}
 </head>
 <body>
@@ -336,11 +339,14 @@ $data['templates']['main']['content'] = <<<'HTML'
 HTML; // content
 $data['templates']['side_block']['name'] = "sitepages_block";
 $data['templates']['side_block']['content'] = '<div class="sp-block-wrap">
+	<div class="sp-block-title {$block_title_class}">{$block_title}</div>
+	<div style="padding-left:2%;">{$block_content}</div>
+</div>';
+$data['templates']['full_block']['name'] = "sitepages_fullblock";
+$data['templates']['full_block']['content'] = '<div class="sp-block-wrap sp-block-full">
 	<div style="font-weight:bold;font-size:16px;">{$block_title}</div>
 	{$block_content}
 </div>';
-$data['templates']['full_block']['name'] = "sitepages_fullblock";
-$data['templates']['full_block']['content'] = '<div class="sp-block-wrap sp-block-full"><div style="font-weight:bold;font-size:16px;">{$block_title}</div>{$block_content}</div>';
 
 /* Sample Blocks */
 $data['blocks']['welcome'] = array(
@@ -350,12 +356,18 @@ $data['blocks']['welcome'] = array(
 	'php_enabled' => 1,
 	'content' => <<<'HTML'
 <div class="hello">
-	Welcome <b>{$mybb->user['username']}</b>
+	{$welcome_text} <strong>{$welcome_username}</strong>
 </div>
 HTML,
 	'block' => <<<'PHP'
-<?php
-global $mybb;
+if ((int)$mybb->user['uid'] === 0){
+	$welcome_text = 'Welcome';
+	$welcome_username = 'Guest';
+}
+else {
+	$welcome_text = 'Welcome back,';
+	$welcome_username = htmlspecialchars_uni($mybb->user['username']);
+}
 PHP,
 	'enabled' => 1,
 	'visible' => '4'
@@ -375,11 +387,12 @@ $data['pages']['welcome'] = array(
 HTML,
 	'php' => <<<'PHP'
 <?php
-global $mybb;
-
-$welcome_username = htmlspecialchars_uni(
-	$mybb->user['username']
-);
+if ((int)$mybb->user['uid'] === 0){
+	$welcome_username = 'Guest';
+}
+else {
+	$welcome_username = htmlspecialchars_uni($mybb->user['username']);
+}
 PHP,
 	'enabled' => 1,
 	'php_enabled' => 1,
@@ -423,13 +436,15 @@ $data['css']['main'] =
 	box-sizing: border-box;
 	min-width: 0;
 	max-width: 100%;
-	margin-bottom: 12px;
+	margin-bottom: 8px;
 	overflow-x: auto;
 }
+
 .sp-col-center {
 	max-width: 100%;
 	overflow-x: auto;
 }
+
 .sp-layout-page:not(.sp-has-left) > .sp-col-left,
 .sp-layout-page:not(.sp-has-right) > .sp-col-right {
 	display: none;
@@ -493,6 +508,36 @@ $data['css']['main'] =
 
 .sp-block-full {
 	padding-bottom: 4px;
+}
+
+.sp-block-title {
+	font-weight: bold;
+	font-size: 1.25em;
+}
+
+.sp-block-title.sp-block-heading {
+	width: 100%;
+	box-sizing: border-box;
+	font-size: 1.45em;
+	border-bottom: 1px solid currentColor;
+	padding-bottom: 4px;
+	margin-bottom: 0;
+}
+
+@media (max-width: 991px) {
+	.sp-block-title.sp-block-heading {
+		border-bottom: none;
+	}
+
+	.sp-block-title.sp-block-heading::after {
+		content: '';
+		display: block;
+		width: 100%;
+		max-width: 250px;
+		height: 1px;
+		background-color: currentColor;
+		margin-top: 4px;
+	}
 }");	
 
 /* Settings */
