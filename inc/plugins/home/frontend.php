@@ -21,15 +21,23 @@ function home_render_block($block){
 	}			
 	$content = $block['content'];
 	$block_title = '';
-$block_title_class = '';
+	$block_title_class = '';
 
-if ((int)$block['show_title'] === 1){
-	$block_title = htmlspecialchars_uni($block['title']);
-
-	if (trim($block['content']) === '' && trim($block['block']) === ''){
-		$block_title_class = 'sp-block-heading';
+	$show_title = match ((int)$block['title_mode']){
+		0 => false,
+		1 => true,
+		default => (int)$block['show_title'] === 1
+	};
+	if (!$show_title && trim($block['content']) === '' && trim($block['block']) === ''){
+		return '';
 	}
-}
+	if ($show_title){
+		$block_title = htmlspecialchars_uni($block['title']);
+
+		if (trim($block['content']) === '' && trim($block['block']) === ''){
+			$block_title_class = 'sp-block-heading';
+		}
+	}
 	
 	$php = trim($block['block']);
 	// no testing  for length or enabled
@@ -38,22 +46,25 @@ if ((int)$block['show_title'] === 1){
 	if ((int)$block['php_enabled'] === 1 && $php !== ''){
 		ob_start();
 
-		try {
-			eval($php);
-			$php_output = ob_get_clean();
-		}
-		catch (\Throwable $e){
-			ob_end_clean();
-			error_log('Site Pages: '.$e->getMessage());
-			return '<div class="sp-block-error">Unable to render block:<b> '.htmlspecialchars_uni($block['title']).'</b></div>';
-			//error("Unable to execute block PHP code {$block['title']}");
-		}
-	}
+		home_set_render_error_handler("Block '{$block['title']}' (ID: {$block['id']}) - PHP");
 
+	try {
+		eval($php);
+		$php_output = ob_get_clean();
+	}	
+	catch (\Throwable $e){
+		ob_end_clean();
+		error_log('Site Pages: '.$e->getMessage());
+		return '<div class="sp-block-error">Unable to render block: <b>'.htmlspecialchars_uni($block['title']).'</b></div>';
+	}
+	finally {
+		restore_error_handler();
+	}
+}
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($content, $delimiter));
-	
+	home_set_render_error_handler("Block '{$block['title']}' (ID: {$block['id']}) - HTML");
 	try {
 		$block_content = $php_output.eval("return <<<{$delimiter}\n".$content."\n{$delimiter};");
 	}
@@ -61,7 +72,9 @@ if ((int)$block['show_title'] === 1){
 		error_log('Site Pages: '.$e->getMessage());
 		error('Unable to render block content.');
 	}
-	
+	finally {
+		restore_error_handler();
+	}
 	$template = $templates->get($block_template, 0);
 	
 	do {
@@ -96,7 +109,7 @@ function home_render_blocks( int $page_id){
 
 $zone_names = array('top', 'left', 'right', 'bottom');
 	$query = $db->query("
-	SELECT l.zone, l.display_order, b.*
+	SELECT l.zone, l.display_order, l.title_mode, b.*
 	FROM ".TABLE_PREFIX."pages_layout l
 	INNER JOIN ".TABLE_PREFIX."pages_blocks b ON b.id = l.block_id
 	WHERE l.page_id = {$page_id}
@@ -109,9 +122,14 @@ $zone_names = array('top', 'left', 'right', 'bottom');
 	if (!isset($zone_names[$zone]) || !is_member($block['visible'])){
 		continue;
 	}
+	$block_html = home_render_block($block);
 
-	$block['content'] = home_render_block($block);
-	$zones[$zone_names[$zone]] .= '<div class="sp-block-wrap">'.$block['content'].'</div>';
+	if (trim((string)$block_html) === ''){
+		continue;
+	}
+
+	$zones[$zone_names[$zone]] .= '<div class="sp-block-wrap">'.$block_html.'</div>';
+	
 }
 
 	$db->free_result($query);
@@ -132,16 +150,21 @@ function home_render_page(array $page, array $zones): string {
 	$php = trim($page['php']);
 
 	if ((int)$page['php_enabled'] === 1 && $php !== ''){
-		$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
+	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
 
-		try {
-			eval($php);
-		}
-		catch (\Throwable $e){
-			error_log('Site Pages: '.$e->getMessage());
-			error('Unable to execute page PHP code.');
-		}
+	home_set_render_error_handler("Page '{$page['title']}' (ID: {$page['id']}) - PHP");
+
+	try {
+		eval($php);
 	}
+	catch (\Throwable $e){
+		error_log('Site Pages: '.$e->getMessage());
+		error('Unable to execute page PHP code.');
+	}
+	finally {
+		restore_error_handler();
+	}
+}
 
 	$content = $page['content'];
 
@@ -149,7 +172,7 @@ function home_render_page(array $page, array $zones): string {
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($content, $delimiter));
-
+	
 	try {
 		$centerblocks = eval("return <<<{$delimiter}\n".$content."\n{$delimiter};");
 	}
@@ -185,3 +208,12 @@ if (trim($rightblocks) !== ''){
 	return $main;
 }
 
+function home_set_render_error_handler(string $context): void {
+	global $error_handler;
+
+	set_error_handler(static function($type, $message, $file, $line) use ($context, $error_handler){
+		$message = 'Site Pages - '.htmlspecialchars_uni($context).': '.$message;
+
+		return $error_handler->error_callback($type, $message, $file, $line);
+	});
+}
