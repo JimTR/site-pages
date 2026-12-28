@@ -47,15 +47,15 @@ function home_render_block($block){
 		ob_start();
 
 		home_set_render_error_handler("Block '{$block['title']}' (ID: {$block['id']}) - PHP");
-
+	
 	try {
 		eval($php);
+			throw new \RuntimeException('Deliberate Site Pages test exception');	
 		$php_output = ob_get_clean();
 	}	
 	catch (\Throwable $e){
 		ob_end_clean();
-		error_log('Site Pages: '.$e->getMessage());
-		return '<div class="sp-block-error">Unable to render block: <b>'.htmlspecialchars_uni($block['title']).'</b></div>';
+		return home_block_error($block, 'PHP', $e);
 	}
 	finally {
 		restore_error_handler();
@@ -68,9 +68,8 @@ function home_render_block($block){
 	try {
 		$block_content = $php_output.eval("return <<<{$delimiter}\n".$content."\n{$delimiter};");
 	}
-	catch (\ParseError $e){
-		error_log('Site Pages: '.$e->getMessage());
-		error('Unable to render block content.');
+	catch (\Throwable $e){
+		return home_block_error($block, 'HTML', $e);
 	}
 	finally {
 		restore_error_handler();
@@ -80,13 +79,15 @@ function home_render_block($block){
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($template, $delimiter));
-	
+	home_set_render_error_handler("Template '{$block_template}' - Block '{$block['title']}' (ID: {$block['id']})");
 	try {
 		$main = eval("return <<<{$delimiter}\n".$template."\n{$delimiter};");
 	}
-	catch (\ParseError $e){
-		error_log('Site Pages: '.$e->getMessage());
-		error('Unable to render the block template.');
+	catch (\Throwable $e){
+		return home_block_error($block, "Template '{$block_template}'", $e);
+	}
+	finally {
+		restore_error_handler();
 	}
 	//die($main);
 	return $main;
@@ -152,7 +153,7 @@ function home_render_page(array $page, array $zones): string {
 	if ((int)$page['php_enabled'] === 1 && $php !== ''){
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
 
-	home_set_render_error_handler("Page '{$page['title']}' (ID: {$page['id']}) - PHP");
+	
 
 	try {
 		eval($php);
@@ -161,9 +162,7 @@ function home_render_page(array $page, array $zones): string {
 		error_log('Site Pages: '.$e->getMessage());
 		error('Unable to execute page PHP code.');
 	}
-	finally {
-		restore_error_handler();
-	}
+	
 }
 
 	$content = $page['content'];
@@ -172,7 +171,7 @@ function home_render_page(array $page, array $zones): string {
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($content, $delimiter));
-	
+	home_set_render_error_handler("Page '{$page['title']}' (ID: {$page['id']}) - HTML");
 	try {
 		$centerblocks = eval("return <<<{$delimiter}\n".$content."\n{$delimiter};");
 	}
@@ -180,7 +179,9 @@ function home_render_page(array $page, array $zones): string {
 		error_log('Site Pages: '.$e->getMessage());
 		error('Unable to render page content.');
 	}
-
+	finally {
+		restore_error_handler();
+	}
 	$template = $templates->get('sitepages_main', 0);
 	$layout_class = 'sp-layout-page';
 
@@ -197,6 +198,7 @@ if (trim($rightblocks) !== ''){
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($template, $delimiter));
 	$page_title = $page['title'];
+	home_set_render_error_handler("Template 'sitepages_main' - Page '{$page['title']}' (ID: {$page['id']})");
 		try {
 		$main = eval("return <<<{$delimiter}\n".$template."\n{$delimiter};");
 	}
@@ -204,7 +206,9 @@ if (trim($rightblocks) !== ''){
 		error_log('Site Pages: '.$e->getMessage());
 		error('Unable to render the page template.');
 	}
-
+	finally {
+		restore_error_handler();
+	}
 	return $main;
 }
 
@@ -213,7 +217,13 @@ function home_set_render_error_handler(string $context): void {
 
 	set_error_handler(static function($type, $message, $file, $line) use ($context, $error_handler){
 		$message = 'Site Pages - '.htmlspecialchars_uni($context).': '.$message;
-
+	
 		return $error_handler->error_callback($type, $message, $file, $line);
 	});
+}
+
+function home_block_error(array $block, string $source, \Throwable $e): string {
+	error_log("Site Pages - Block '{$block['title']}' (ID: {$block['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
+
+	return '<div class="sp-block-error">Unable to render block: <b>'.htmlspecialchars_uni($block['title']).'</b></div>';
 }
