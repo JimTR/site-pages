@@ -1,7 +1,7 @@
 <?php
 /***************************************************************
  * Home Pages
- * Copyright Â© 2026 PhpOryx, All Rights Reserved
+ * Copyright © 2026 PhpOryx, All Rights Reserved
  *
  * Website: http://www.phporyx.co.uk/
  * License: http://creativecommons.org/licenses/by-nc-sa/3.0/
@@ -18,11 +18,14 @@ if (!is_file($doc_root.'/global.php')){
 }
 
 require_once $doc_root.'/global.php';
+$lang->load('sitepages');
 if (!isset($parser)){
 	require_once MYBB_ROOT.'inc/class_parser.php';
 	$parser = new postParser();
 }
-if($mybb->settings['home_disable']){ redirect("/index.php");}
+if ((string)($mybb->settings['home_disable'] ?? '1') !== '0'){
+	redirect('index.php');
+}
 $plugins->run_hooks("pages_start");
 $load_page = $mybb->get_input('page');
 

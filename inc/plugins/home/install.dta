@@ -308,7 +308,7 @@ $data['tables']['settings']['sqlite'] = array(
 
 $data['templates']['main']['name'] = "sitepages_main"; // actual template name
 $data['templates']['main']['content'] = <<<'HTML'
-<html>
+<html lang="{$lang->settings['htmllang']}" dir="{$lang->settings['htmldir']}">
 <head>
 <title>{$page_title} - {$mybb->settings["bbname"]}</title>
 {$headerinclude}

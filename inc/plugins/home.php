@@ -46,8 +46,7 @@
  * Constants, direct access guard and hook registration.
  *
  ***********************************************************************/
- ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
+
 define('HOME_MIN_PHP', '8.3.0');
 define('HOME_PHP_SUPPORTED', version_compare(
 	PHP_VERSION,
@@ -330,7 +329,7 @@ function home_is_installed(){
 		}
 	}
 	else {
-		error_log(print_r(HOME_CACHE->read('sitepages_settings'), true));
+		
 		home_set_damage_state(false);
 
 		if (empty(HOME_MYBB->input['action'])){
@@ -2102,21 +2101,25 @@ function home_online_activity(&$pluginargs) {
 
 	// 2. Check if the user is on home.php
 	if (strpos($current_location, 'home.php') !== false) {
+		if (!isset($lang->sitepages_viewing_page)){
+			$lang->load('sitepages', true);
+		}
 		// 3. Match 'page=some-text' dynamically using a regular expression
 		if (preg_match('/page=([a-zA-Z0-9_\-]+)/', $current_location, $matches)) {
 			$page_key = $matches[1]; // e.g., 'online-games' or 'some-text'
-
-			// Convert 'some-text' or 'my_custom_page' into 'Some Text' or 'My Custom Page'
+			
 			$friendly_name = ucwords(str_replace(['-', '_'], ' ', $page_key));
 
-			// Set the dynamic output string location cleanly
-			$pluginargs['location_name'] = "Viewing Page <a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
-		} else {
-			// Default Fallback: Just plain home.php
+			$link = "<a href=\"home.php?page={$page_key}\">{$friendly_name}</a>";
+			$pluginargs['location_name'] = $lang->sprintf($lang->sitepages_viewing_page, $link);
+		} 
+		else {
+
 			if (!isset($lang->viewing_home)) {
 				$lang->viewing_home = "Viewing <a href=\"home.php\">Home</a>";
 			}
-			$pluginargs['location_name'] = $lang->viewing_home;
+			$link = '<a href="home.php">'.$lang->sitepages_home.'</a>';
+			$pluginargs['location_name'] = $lang->sprintf($lang->sitepages_viewing_home, $link);
 		}
 	}
 }

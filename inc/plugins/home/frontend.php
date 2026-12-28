@@ -149,11 +149,11 @@ function home_render_page(array $page, array $zones): string {
 	$bottomblocks = $zones['bottom'];
 
 	$php = trim($page['php']);
-
+	
+	$page_error = '';
+	
 	if ((int)$page['php_enabled'] === 1 && $php !== ''){
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
-
-	$page_error = '';
 
 	try {
 		//throw new \RuntimeException('Deliberate Site Pages test exception');	
@@ -198,7 +198,7 @@ if (trim($leftblocks) !== ''){
 if (trim($rightblocks) !== ''){
 	$layout_class .= ' sp-has-right';
 }
-
+$template_failed = false;
 //error_log($layout_class);
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
@@ -224,7 +224,7 @@ if (trim($rightblocks) !== ''){
 }
 
 function home_set_render_error_handler(string $context): void {
-	global $error_handler;
+	global $error_handler, $lang;
 
 	set_error_handler(static function($type, $message, $file, $line) use ($context, $error_handler){
 		$message = 'Site Pages - '.htmlspecialchars_uni($context).': '.$message;
@@ -234,13 +234,16 @@ function home_set_render_error_handler(string $context): void {
 }
 
 function home_block_error(array $block, string $source, \Throwable $e): string {
+	global $lang;
 	error_log("Site Pages - Block '{$block['title']}' (ID: {$block['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
 
-	return '<div class="sp-block-error">Unable to render block: <b>'.htmlspecialchars_uni($block['title']).'</b></div>';
+	return '<div class="sp-block-error">'.$lang->sprintf($lang->sitepages_block_error, '<b>'.htmlspecialchars_uni($block['title']).'</b>').'</div>';
 
 }
-function home_page_error(array $page, string $source, \Throwable $e): string {
-	error_log("Site Pages - Page '{$page['title']}' (ID: {$page['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
 
-	return '<div class="sp-block-error">Unable to render page: <b>'.htmlspecialchars_uni($page['title']).'</b></div>';
+function home_page_error(array $page, string $source, \Throwable $e): string {
+	global $lang;
+	error_log("Site Pages - Page '{$page['title']}' (ID: {$page['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
+	
+	return '<div class="sp-block-error">'.$lang->sprintf($lang->sitepages_page_error, '<b>'.htmlspecialchars_uni($page['title']).'</b>').'</div>';
 }
