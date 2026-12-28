@@ -66,6 +66,7 @@ function home_page_layout(page_id)
            // console.log(response);
             jQuery('#page_layout_modal .modal-content').html(response);
 			jQuery('#page_layout_modal').show();
+			home_refresh_zone();
         },
         error: function(xhr) {
             alert('Unable to load page layout.');
@@ -157,6 +158,8 @@ jQuery(document).on('change', '#available_blocks', function() {
             })
             .attr('data-zone', zone)
             .attr('data-title', title)
+            .attr('data-title', title)
+			.attr('data-title-mode', '-1')
         );
 
     });
@@ -167,40 +170,6 @@ jQuery(document).on('change', '#available_blocks', function() {
      jQuery('#available_blocks option:selected').prop('selected', false);
 
 });
-
-
-jQuery(document).on('change', 'input[name="zone"]', function() {
-
-    var zone = jQuery(this).val();
-
-    jQuery('#zone_blocks').empty();
-
-    jQuery('#current_blocks option').each(function() {
-
-        if (jQuery(this).attr('data-zone') === zone) {
-
-            jQuery('#zone_blocks').append(
-                jQuery('<option>', {
-                    value: jQuery(this).val(),
-                    text: jQuery(this).attr('data-title')
-                })
-            );
-			
-        }
-
-    });
-if (jQuery('#zone_blocks option').length === 0) {
-				jQuery('#zone_blocks').append(
-				jQuery('<option>', {
-				value: '',
-				text: 'No Blocks defined',
-				disabled: false,
-				selected: false
-				})
-			);
-}
-});
-
 
 function home_sort_layout() {
 
@@ -220,28 +189,28 @@ function home_sort_layout() {
     });
 }
 
-jQuery(document).on('submit', '#layout_form', function() {
+jQuery(document).on('submit', '#layout_form', function(){
 
-    // Remove any previously generated zone inputs
-    jQuery('#layout_form input[name="zones[]"]').remove();
+	jQuery('#layout_form input[name="zones[]"], #layout_form input[name="title_modes[]"]').remove();
 
-    jQuery('#current_blocks option').each(function() {
+	jQuery('#current_blocks option').each(function(){
+		var zone = jQuery(this).attr('data-zone');
+		var title_mode = jQuery(this).attr('data-title-mode');
 
-        var zone = jQuery(this).attr('data-zone');
+		jQuery('#layout_form').append(jQuery('<input>', {
+			type: 'hidden',
+			name: 'zones[]',
+			value: zone
+		}));
 
-        jQuery('#layout_form').append(
-            jQuery('<input>', {
-                type: 'hidden',
-                name: 'zones[]',
-                value: zone
-            })
-        );
+		jQuery('#layout_form').append(jQuery('<input>', {
+			type: 'hidden',
+			name: 'title_modes[]',
+			value: title_mode
+		}));
+	});
 
-    });
-
-    // Ensure all block IDs are submitted
-    jQuery('#current_blocks option').prop('selected', true);
-
+	jQuery('#current_blocks option').prop('selected', true);
 });
 
 function home_refresh_zone() {
@@ -294,6 +263,18 @@ function home_update_zone_controls() {
     jQuery('#move-up').prop('disabled', count === 0 || selected <= 0);
     jQuery('#move-down').prop('disabled', count === 0 || selected >= count - 1);
     jQuery('#remove-block').prop('disabled', count === 0 || selected < 0);
+    var placement = home_selected_layout_option();
+	var radios = jQuery('input[name="block_title_mode"]');
+
+	radios.prop('disabled', !placement.length).prop('checked', false);
+
+	if (placement.length){
+		var mode = placement.attr('data-title-mode') || '-1';
+
+		radios.filter(function(){
+			return this.value === mode;
+		}).prop('checked', true);
+	}
 }
 
 jQuery(document).on('change', '#zone_blocks', function() {
@@ -361,4 +342,23 @@ jQuery(document).on('click', '#remove-block', function() {
 
     home_refresh_zone();
 
+});
+function home_selected_layout_option(){
+	var block_id = jQuery('#zone_blocks').val();
+	var zone = jQuery('input[name="zone"]:checked').val();
+
+	if (!block_id || zone === undefined){
+		return jQuery();
+	}
+
+	return jQuery('#current_blocks option').filter(function(){
+		return jQuery(this).val() === block_id && jQuery(this).attr('data-zone') === zone;
+	}).first();
+}
+jQuery(document).on('change', 'input[name="block_title_mode"]', function(){
+	var placement = home_selected_layout_option();
+
+	if (placement.length){
+		placement.attr('data-title-mode', this.value);
+	}
 });

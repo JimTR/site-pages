@@ -208,6 +208,7 @@ function home_save_object($data) {
 			$return_url = "index.php?module=pages/pages&action=editpage&id=$id";
 			$blocks = isset($data['blocks']) && is_array($data['blocks'])	? $data['blocks']: array();
 			$zones = isset($data['zones']) && is_array($data['zones'])? $data['zones']: array();
+			$title_modes = isset($data['title_modes']) && is_array($data['title_modes']) ? array_values($data['title_modes']) : array();
 			$blocks = array_values($blocks);
 			$zones = array_values($zones);
 			if ($id < 1 || !$db->table_exists('pages_layout')) {
@@ -218,7 +219,7 @@ function home_save_object($data) {
 				flash_message('Invalid page ID.', 'error');
 				admin_redirect($return_url);
 			}
-			if (count($blocks) !== count($zones)) {
+			if (count($blocks) !== count($zones) || count($blocks) !== count($title_modes)){
 				flash_message('Corrupt Layout Data.', 'error');
 				admin_redirect($return_url);
 			}
@@ -226,6 +227,12 @@ function home_save_object($data) {
 			foreach ($zones as $zone) {
 				if (filter_var($zone, FILTER_VALIDATE_INT) === false || !in_array((int) $zone, $valid_zones, true)) {
 					flash_message('Invalid Zone.', 'error');
+					admin_redirect($return_url);
+				}
+			}
+			foreach ($title_modes as $mode){
+				if (filter_var($mode, FILTER_VALIDATE_INT) === false || !in_array((int)$mode, array(-1, 0, 1), true)){
+					flash_message('Invalid title display mode.', 'error');
 					admin_redirect($return_url);
 				}
 			}
@@ -258,21 +265,23 @@ function home_save_object($data) {
 					'page_id' => $id,
 					'block_id' => (int) $block,
 					'zone' => $zone,
-					'display_order' => $display_order[$zone]
+					'display_order' => $display_order[$zone],
+					'title_mode' => (int)$title_modes[$key]
 				);
 				$db->insert_query('pages_layout', $insert_data);
 				unset($insert_data['page_id']);
 				$inserted_layout[] = $insert_data;
 				$display_order[$zone]++;
 			}
-			$query = $db->simple_select('pages_layout', 'block_id, zone, display_order', "page_id='{$id}'", array('order_by' => 'zone, display_order'));
+			$query = $db->simple_select('pages_layout', 'block_id, zone, display_order, title_mode', "page_id='{$id}'", array('order_by' => 'zone, display_order'));
 
 			$saved_layout = home_fetch_all($query);
 			$normalize_layout = function($row) {
 				return array(
 					'block_id' => (int) $row['block_id'],
 					'zone' => (int) $row['zone'],
-					'display_order' => (int) $row['display_order']
+					'display_order' => (int) $row['display_order'],
+					'title_mode' => (int)$row['title_mode']
 				);
 			};
 			$saved_layout = array_map($normalize_layout, $saved_layout);

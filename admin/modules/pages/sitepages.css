@@ -219,7 +219,6 @@ div.CodeMirror span.CodeMirror-matchingbracket {
 input.sp-setting-numeric {
 	width: 75px;
 }
-grid-template-columns:
-	min(var(--sp-left-width), 30%)
-	minmax(0, 1fr)
-	min(var(--sp-right-width), 30%);
+#current_blocks {
+	min-width: 135px;
+}

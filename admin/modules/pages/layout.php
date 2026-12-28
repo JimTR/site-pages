@@ -39,7 +39,9 @@ function home_page_layout( int $page_id ){
 				break;
 		}
 		$title = htmlspecialchars_uni($block['title']);
-		$c_blocks .= "<option value='{$block['block_id']}' data-zone='{$block['zone']}' data-title='{$title}'>{$title} ({$zone})</option>";
+		$title_mode = (int)$block['title_mode'];
+
+		$c_blocks .= '<option value="'.(int)$block['block_id'].'" data-zone="'.(int)$block['zone'].'" data-title="'.$title.'" data-title-mode="'.$title_mode.'">'.$title.' ('.$zone.')</option>';
 	}
 	$c_blocks .="</select>";
 	// start the from
@@ -70,6 +72,12 @@ function home_page_layout( int $page_id ){
 		<button type='button' id='move-down'>Move Down</button>
 		<button type='button' id='remove-block'>Remove</button>
 	</div>
+	<div id='block-title-control'>
+	<b>Show Title:</b>
+	<label><input type='radio' name='block_title_mode' value='-1' disabled> Default</label>
+	<label><input type='radio' name='block_title_mode' value='1' disabled> On</label>
+	<label><input type='radio' name='block_title_mode' value='0' disabled> Off</label>
+</div>
 ";
 
 $c = "

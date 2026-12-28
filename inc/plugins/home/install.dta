@@ -615,23 +615,19 @@ array(
 		'name' => 'home_default_left_width',
 		'title' => 'Default Left Block Width',
 		'description' => 'Default left block width in PX.',
-		'optionscode' => "numeric\nmin=1\nmax=1000\nstep=1",
-		'value' => '250',
+		'optionscode' => "numeric\nmin=0\nmax=1000\nstep=5",
+		'value' => '200',
 		'disporder' => 8
 	);
 	$data['settings']['home_default_right_width'] = array(
 		'name' => 'home_default_right_width',
 		'title' => 'Default Right Block Width',
 		'description' => 'Default right block width in PX.',
-		'optionscode' => "numeric\nmin=1\nmax=1000\nstep=1",
-		'value' => '250',
+		'optionscode' => "numeric\nmin=0\nmax=1000\nstep=5",
+		'value' => '200',
 		'disporder' => 9
 	);
 
-    // the gid will be added at activation time  apart from the forced setting for home_disable
-    
-    /* Default Blocks */
-   
-
+  
     return $data;
   

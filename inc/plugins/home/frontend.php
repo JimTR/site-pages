@@ -50,7 +50,7 @@ function home_render_block($block){
 	
 	try {
 		eval($php);
-			throw new \RuntimeException('Deliberate Site Pages test exception');	
+			//throw new \RuntimeException('Deliberate Site Pages test exception');	
 		$php_output = ob_get_clean();
 	}	
 	catch (\Throwable $e){
@@ -153,35 +153,41 @@ function home_render_page(array $page, array $zones): string {
 	if ((int)$page['php_enabled'] === 1 && $php !== ''){
 	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
 
-	
+	$page_error = '';
 
 	try {
+		//throw new \RuntimeException('Deliberate Site Pages test exception');	
 		eval($php);
 	}
 	catch (\Throwable $e){
-		error_log('Site Pages: '.$e->getMessage());
-		error('Unable to execute page PHP code.');
-	}
+	$page_error = home_page_error($page, 'PHP', $e);
+}
 	
 }
 
+$centerblocks = $page_error;
+
+if ($page_error === ''){
 	$content = $page['content'];
 
 	// Continue with our existing heredoc evaluation.
 	do {
 		$delimiter = 'SITEPAGES_'.bin2hex(random_bytes(8));
 	} while (str_contains($content, $delimiter));
+	
 	home_set_render_error_handler("Page '{$page['title']}' (ID: {$page['id']}) - HTML");
+	
 	try {
+		
 		$centerblocks = eval("return <<<{$delimiter}\n".$content."\n{$delimiter};");
 	}
-	catch (\ParseError $e){
-		error_log('Site Pages: '.$e->getMessage());
-		error('Unable to render page content.');
+	catch (\Throwable $e){
+		$centerblocks = home_page_error($page, 'HTML', $e);
 	}
 	finally {
 		restore_error_handler();
 	}
+}
 	$template = $templates->get('sitepages_main', 0);
 	$layout_class = 'sp-layout-page';
 
@@ -199,16 +205,21 @@ if (trim($rightblocks) !== ''){
 	} while (str_contains($template, $delimiter));
 	$page_title = $page['title'];
 	home_set_render_error_handler("Template 'sitepages_main' - Page '{$page['title']}' (ID: {$page['id']})");
-		try {
+	try {
+		
 		$main = eval("return <<<{$delimiter}\n".$template."\n{$delimiter};");
 	}
-	catch (\ParseError $e){
-		error_log('Site Pages: '.$e->getMessage());
-		error('Unable to render the page template.');
+	catch (\Throwable $e){
+		error_log("Site Pages - Template 'sitepages_main' - Page '{$page['title']}' (ID: {$page['id']}): ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
+		$template_failed = true;
 	}
 	finally {
 		restore_error_handler();
 	}
+	if ($template_failed){
+		error('Unable to render the Site Pages page template.');
+	}
+
 	return $main;
 }
 
@@ -226,4 +237,10 @@ function home_block_error(array $block, string $source, \Throwable $e): string {
 	error_log("Site Pages - Block '{$block['title']}' (ID: {$block['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
 
 	return '<div class="sp-block-error">Unable to render block: <b>'.htmlspecialchars_uni($block['title']).'</b></div>';
+
+}
+function home_page_error(array $page, string $source, \Throwable $e): string {
+	error_log("Site Pages - Page '{$page['title']}' (ID: {$page['id']}) - {$source}: ".$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile());
+
+	return '<div class="sp-block-error">Unable to render page: <b>'.htmlspecialchars_uni($page['title']).'</b></div>';
 }
