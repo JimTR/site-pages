@@ -12,15 +12,15 @@ function migrate_control(int $resource_id, array $status): array {
 
 $migrations = array();
 	if (!isset($status['000']) || !is_array($status['000'])){
-		throw new \RuntimeException('Site Pages: Migration installation baseline is missing or invalid.');
+		throw new \RuntimeException(HOME_LANG->pages_error_migration_baseline_invalid);
 	}	
 
 	if (($status['000']['status'] ?? '') !== 'installed'){
-		throw new \RuntimeException('Site Pages: Invalid migration installation status.');
+		throw new \RuntimeException(HOME_LANG->pages_error_migration_status_invalid);
 	}
 
 	if (!isset($status['000']['version']) || !is_string($status['000']['version']) || trim($status['000']['version']) === ''){
-		throw new \RuntimeException('Site Pages: Invalid migration installation version.');
+		throw new \RuntimeException(HOME_LANG->pages_error_migration_version_invalid);
 	}
 	$installed_version = $status['000']['version'];
 	$current_version = home_info()['version'];
@@ -43,11 +43,11 @@ $migrations = array();
 		$function = $migration['function'];
 
 		if (!function_exists($function)){
-			throw new \RuntimeException("Migration {$id}: Function {$function} does not exist.");
+			throw new \RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_migration_function_missing, $id, $function));
 		}
 
 		if ($function() !== true){
-			throw new \RuntimeException("Migration {$id} failed.");
+			throw new \RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_migration_failed, $id));
 		}
 		$status[$id] = array(
 			'status' => 'completed',

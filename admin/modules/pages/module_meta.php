@@ -111,7 +111,7 @@ function pages_action_handler($action){
 
 			$sub_menu[$counter] = array(
 				'id' => 'pages_tpl_' . $theme_id,
-				'title' => "{$theme_name} Templates",
+				'title' => $lang->sprintf($lang->pages_theme_templates, $theme_name),
 				'link' => $tpl_link
 			);
 

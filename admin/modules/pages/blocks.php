@@ -25,7 +25,7 @@ switch ($action){
 			$id = 0;
 		}
 		elseif ($id < 1){
-			flash_message('Invalid block ID.', 'error');
+			flash_message($lang->pages_blocks_invalidid, 'error');
 			admin_redirect($return_url);
 		}
 
@@ -33,7 +33,7 @@ switch ($action){
 			home_module_require_post($return_url);
 			$expected = $action === 'addblock' ? 'newblock' : 'editblock';
 			if ($do !== $expected){
-				flash_message('Invalid block action.', 'error');
+				flash_message($lang->pages_invalid_block_action, 'error');
 				admin_redirect($return_url);
 			}
 			home_save_object($mybb->input);
@@ -80,7 +80,7 @@ function home_view_tab_blocks_list($sub_tabs) {
 
 	$table = new Table();
 	$table->construct_header($lang->pages_blocks_title, array('width' => '25%'));
-	$table->construct_header('Used On', array('width' => '25%'));
+	$table->construct_header($lang->pages_blocks_enabled_in, array('width' => '25%'));
 	$table->construct_header($lang->pages_blocks_enabled, array('width' => '10%'));
 	$table->construct_header($lang->pages_blocks_visible_s, array('width' => '20%'));
 	$table->construct_header($lang->pages_blocks_options, array('width' => '20%'));
@@ -129,7 +129,7 @@ function home_view_tab_blocks_list($sub_tabs) {
 			if (!empty($used_on[$block_id])) {
 				$used_pages = implode(', ', $used_on[$block_id]);
 			} else {
-				$used_pages = '<em>Not used</em>';
+				$used_pages = "<em>{$lang->pages_blocks_unused}</em>";
 			}
 
 			// Enabled status.
@@ -138,12 +138,12 @@ function home_view_tab_blocks_list($sub_tabs) {
 			if ($enabled) {
 				$status = "<span class='green'>{$lang->pages_pages_yes}</span>";
 				$action = 'disableblock';
-				$action_label = 'Disable';
+				$action_label = $lang->pages_disable;
 				$button_class = 'button-disable';
 			} else {
 				$status = "<span class='red'>{$lang->pages_pages_no}</span>";
 				$action = 'enableblock';
-				$action_label = 'Enable';
+				$action_label = $lang->pages_enable;
 				$button_class = 'button-enable';
 			}
 
@@ -161,7 +161,7 @@ function home_view_tab_blocks_list($sub_tabs) {
 
 			if (!empty($valid_groups)) {
 				$groups_select = "<select class=\"text_input\">";
-				$groups_select .= "<option selected>Visible to " . count($valid_groups) . " group(s)</option>";
+				$groups_select .= "<option selected>".$lang->sprintf($lang->pages_groups_count, count($valid_groups))."</option>";
 
 				foreach ($valid_groups as $group_title) {
 					$groups_select .= "<option>" . htmlspecialchars_uni($group_title) . "</option>";
@@ -169,7 +169,7 @@ function home_view_tab_blocks_list($sub_tabs) {
 
 				$groups_select .= "</select>";
 			} else {
-				$groups_select = "<span class='red'>No user groups can view</span>";
+				$groups_select = "<span class='red'>{$lang->pages_groups_none}</span>";
 			}
 
 			// Build action controls.
@@ -180,7 +180,8 @@ function home_view_tab_blocks_list($sub_tabs) {
 
 			$buttons .= "<button class=\"popup_button {$button_class}\" type=\"submit\" onclick=\"this.form.elements['action'].value='{$action}';\">{$action_label}</button>";
 
-			$buttons .= "<button class=\"popup_button button-delete\" type=\"button\" onclick=\"var blockForm=this.form; MyBB.prompt(['Delete block', 'Are you sure you want to delete this block?'], {buttons:[{title:'Yes',value:true},{title:'No',value:false}],submit:function(e,v){if(v === true){blockForm.elements['action'].value='deleteblock';blockForm.submit();}}}); return false;\">Delete</button>";
+			$delete_prompt = home_delete_prompt($lang->pages_delete_block_title, $lang->pages_delete_block_confirm, 'deleteblock');
+			$buttons .= "<button class=\"popup_button button-delete\" type=\"button\" onclick=\"{$delete_prompt}\">{$lang->pages_delete}</button>";
 
 			$buttons .= "</form>";
 
@@ -222,7 +223,7 @@ function home_action_block_form(int $id = 0) {
 		$query = $db->simple_select('pages_blocks', '*', "id='{$id}'");
 		$block_data = $db->fetch_array($query);
 		if (!$block_data) {
-			flash_message('Invalid Block', 'error');
+			flash_message($lang->pages_blocks_invalidid, 'error');
 			admin_redirect("index.php?module=pages/blocks");
 		}
 
@@ -264,7 +265,7 @@ function home_action_block_form(int $id = 0) {
 		<div class="group-dropdown" id="visible_dropdown">
 		<button type="button" class="group-dropdown-toggle"
 			onclick="toggleGroupDropdown()">
-			Select usergroups &#9662;
+			'.htmlspecialchars_uni($lang->pages_select_usergroups).' &#9662;
 		</button>
 		<div class="group-dropdown-content" id="visible_options">';
 
@@ -292,7 +293,7 @@ function home_action_block_form(int $id = 0) {
 	$pages = home_fetch_all($query);
 	if (count($pages) > 0) {
 		$page_select = "<b>{$lang->pages_blocks_enabled_in}</b>&nbsp;&nbsp;<select class='text_input' id='page_select'>";
-		$page_select .= '<option selected>Select a page</option>';
+		$page_select .= "<option selected>{$lang->pages_select_page}</option>";
 
 		foreach ($pages as $row) {
 			$page_select .= '<option value="'.(int) $row['id'].'">'
@@ -301,7 +302,7 @@ function home_action_block_form(int $id = 0) {
 		$page_select .= '</select>';
 	}
 	else {
-		$page_select = "<div class='block-field-offset'><b>Currently</b> <span class='red'>Unused</span></div>";
+		$page_select = "<div class='block-field-offset'>{$lang->pages_block_currently_unused}</div>";
 	}
 	$do = $is_new ? 'newblock' : 'editblock';
 	$form_action = $is_new ? 'addblock' : 'editblock';
@@ -315,20 +316,20 @@ function home_action_block_form(int $id = 0) {
 	$page->output_header($heading);
 	$page->output_nav_tabs($sub_tabs, 'blocks');
 	$form = new Form("index.php?module=pages/blocks&action={$form_action}", "post");
-	$name = "<span style='padding-right:7%;'><b>Name</b></span>";
+	$name = "<span style='padding-right:7%;'><b>{$lang->pages_block_name}</b></span>";
 	$name .= $is_new ? $form->generate_text_box('name', $block_data['name'], array('id' => 'name','class' => 'name-input')) : htmlspecialchars_uni($block_data['name']);
-	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>Page HTML Markup</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>This forms the primary rendering container layout area of your public page.</div>" . $form->generate_text_area('content', $block_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
+	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_block_html_markup}</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_block_html_markup_desc}</div>" . $form->generate_text_area('content', $block_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
-	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>PHP Code Enabled</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>php code that is used with HTML markup</div>".$form->generate_text_area('block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
+	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_php_enabled}</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_php_desc}</div>".$form->generate_text_area('block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
 	echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
 	echo $form->generate_hidden_field('return_url',$_SERVER['QUERY_STRING']);
 	echo $form->generate_hidden_field('do',$do);
 	echo  $form->generate_hidden_field('id',$id); // this will be 0 on add
 	$form_container = new FormContainer($heading); // conditional
 	$title = "<span><b>{$lang->pages_blocks_title}</b> <em class='red'>*</em></span><span style='padding-left:10px'>".$form->generate_text_box('title', $block_data['title'], array('id' => 'title','style' => 'width:fit-content;'), 'title')."</span>";
-	$enabled = "<span><b>{$lang->pages_blocks_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('enabled', '1', $lang->pages_blocks_yes, $blockenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('enabled', '0', $lang->pages_blocks_no, $blockenabled_no)."</span>";
-	$title_enabled = "<span><b>{$lang->pages_title_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('show_title', '1', $lang->pages_blocks_yes, $titleenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('show_title', '0', $lang->pages_blocks_no, $titleenabled_no)."</span>";
+	$enabled = "<span><b>{$lang->pages_blocks_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('enabled', '1', $lang->pages_pages_yes, $blockenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('enabled', '0', $lang->pages_pages_no, $blockenabled_no)."</span>";
+	$title_enabled = "<span><b>{$lang->pages_title_enabled}</b></span><span style='padding-left:10px'>". $form->generate_radio_button('show_title', '1', $lang->pages_pages_yes, $titleenabled_yes)."&nbsp;&nbsp;&nbsp;&nbsp;".$form->generate_radio_button('show_title', '0', $lang->pages_pages_no, $titleenabled_no)."</span>";
 	
 	$row ="<div class='block-form-details'>
 	<div class='block-field'>

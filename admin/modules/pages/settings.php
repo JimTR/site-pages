@@ -57,14 +57,18 @@ foreach ($settings as $setting){
 			break;
 			
 		default:
-			$field = 'Unsupported setting type';
+			$field = $lang->pages_setting_unsupported;
 			break;
 	}
 	if ($mybb->request_method === 'post'){
 		home_module_require_post('index.php?module=pages/settings');
 		home_save_settings($settings, $mybb->get_input('settings', MyBB::INPUT_ARRAY));
 	}
-	$form_container->output_row(htmlspecialchars_uni($setting['title']), htmlspecialchars_uni(strip_tags($setting['description'])), $field);
+	$title_key = 'pages_setting_'.$setting['name'].'_title';
+	$description_key = 'pages_setting_'.$setting['name'].'_description';
+	$title = $lang->$title_key ?? $setting['title'];
+	$description = $lang->$description_key ?? $setting['description'];
+	$form_container->output_row(htmlspecialchars_uni($title), htmlspecialchars_uni(strip_tags($description)), $field);
 }
 
 $form_container->end();
@@ -94,19 +98,19 @@ function home_save_settings(array $settings, array $submitted): void {
 		$allowed[$id] = true;
 
 		if (!array_key_exists($id, $submitted) || !is_string($submitted[$id])){
-			flash_message('Invalid or missing setting value.', 'error');
+			flash_message($lang->pages_setting_missing_value, 'error');
 			admin_redirect($return_url);
 		}
 
 		$value = $submitted[$id];
 		
 		if ($field['type'] === 'yesno' && !in_array($value, array('0', '1'), true)){
-			flash_message('Invalid Yes/No setting value.', 'error');
+			flash_message($lang->pages_setting_invalid_yesno, 'error');
 			admin_redirect($return_url);
 		}
 		if ($field['type'] === 'numeric'){
 			if (!is_numeric($value) || !is_finite((float)$value)){
-				flash_message('Invalid numeric setting value.', 'error');
+				flash_message($lang->pages_setting_invalid_numeric, 'error');
 				admin_redirect($return_url);
 			}
 
@@ -116,7 +120,7 @@ function home_save_settings(array $settings, array $submitted): void {
 				(isset($field['options']['min']) && $number < (float)$field['options']['min']) ||
 				(isset($field['options']['max']) && $number > (float)$field['options']['max'])
 			){
-				flash_message('Numeric setting value is outside the permitted range.', 'error');
+				flash_message($lang->pages_setting_numeric_range, 'error');
 				admin_redirect($return_url);
 			}
 		}
@@ -126,7 +130,7 @@ function home_save_settings(array $settings, array $submitted): void {
 	}
 
 	if (array_diff_key($submitted, $allowed)){
-		flash_message('Unrecognised setting submitted.', 'error');
+		flash_message($lang->pages_setting_unrecognised, 'error');
 		admin_redirect($return_url);
 	}
 
@@ -141,7 +145,7 @@ function home_save_settings(array $settings, array $submitted): void {
 
 			if ($db->update_query('pages_settings', $data, "id='{$id}' AND name!='home_disable'") === false){
 				$db->write_query('ROLLBACK');
-				flash_message('Unable to save Site Pages settings.', 'error');
+				flash_message($lang->pages_setting_save_failed, 'error');
 				admin_redirect($return_url);
 			}
 		}

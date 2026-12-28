@@ -69,7 +69,7 @@ function home_page_layout(page_id)
 			home_refresh_zone();
         },
         error: function(xhr) {
-            alert('Unable to load page layout.');
+            alert(window.sitePagesLang.load_error);
         }
     });
 }
@@ -114,18 +114,11 @@ jQuery(document).on('change', '#available_blocks', function() {
     var zone = jQuery('input[name="zone"]:checked').val();
 
     if (zone === undefined) {
-        alert('Please select a zone first.');
+        alert(window.sitePagesLang.select_zone);
         return;
     }
 
-    var zone_name = '';
-
-    switch (zone) {
-        case '0': zone_name = 'Top'; break;
-        case '1': zone_name = 'Left'; break;
-        case '2': zone_name = 'Right'; break;
-        case '3': zone_name = 'Bottom'; break;
-    }
+	var zone_name = window.sitePagesLang.zones[zone];
 
     jQuery('#available_blocks option:selected').each(function() {
 
@@ -244,7 +237,7 @@ function home_refresh_zone() {
         zone_blocks.append(
             jQuery('<option>', {
                 value: '',
-                text: 'No Blocks defined',
+                text: window.sitePagesLang.no_blocks,
                 disabled: false,
                 selected: false
             })

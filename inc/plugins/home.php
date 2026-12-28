@@ -93,7 +93,7 @@ function home_info() {
 	//$codename = str_replace('.php', '', basename(__FILE__));
 	return array(
 		"name"			=> HOME_LANG->pages_plugin,
-		"description"	=> "Build pages around a mybb forum",
+		"description"	=> HOME_LANG->pages_plugin_description,
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
@@ -118,7 +118,7 @@ function home_install(){
 		$db_type = rtrim(HOME_DB->type, 'i');
 
 		if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
-			throw new RuntimeException("Site Pages: Unsupported database driver: {$db_type}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_db_driver, $db_type));
 		}
 
 		$data = home_load_file_resources();
@@ -150,7 +150,7 @@ function home_install(){
 		home_store_resource_snapshot($json, $plugin_info['version'], $migration_status);
 	}
 	catch (Throwable $e){
-		flash_message($e->getMessage(), 'error');
+		flash_message(htmlspecialchars_uni($e->getMessage()), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
@@ -207,14 +207,14 @@ function home_install_layouts(array $layouts){
 		$page_id = home_find_record_id('pages_pages', 'id', "name='{$page}'");
 
 		if (!$page_id){
-			throw new RuntimeException("Site Pages: Layout references a page that does not exist: {$page}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_layout_page_missing, $page));
 		}
 
 		$block = HOME_DB->escape_string($layout['block']);
 		$block_id = home_find_record_id('pages_blocks', 'id', "name='{$block}'");
 
 		if (!$block_id){
-			throw new RuntimeException("Site Pages: Layout references a block that does not exist: {$block}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_layout_block_missing, $block));
 		}
 
 		$zone = (int)$layout['zone'];
@@ -325,7 +325,7 @@ function home_is_installed(){
 
 		if (empty(HOME_MYBB->input['action'])){
 			home_install_failure($errors, $state);
-			$page->output_alert('Site Pages: Installation integrity check failed. Please resolve the reported problems.');
+			$page->output_alert(HOME_LANG->pages_integrity_alert);
 		}
 	}
 	else {
@@ -372,7 +372,7 @@ function home_uninstall(){
 
 	// Verify the form submission.
 	if (!verify_post_check(HOME_MYBB->get_input('my_post_key'))){
-		flash_message("Security validation failed. Please try again.", 'error');
+		flash_message(HOME_LANG->pages_security_failed, 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
@@ -384,12 +384,12 @@ function home_uninstall(){
 
 		foreach ($required_sections as $section){
 			if (!isset($data[$section]) || !is_array($data[$section])){
-				throw new RuntimeException("Site Pages: Missing or invalid resource section: {$section}");
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_section_invalid, $section));
 			}
 		}
 	}
 	catch (Throwable $e){
-		flash_message($e->getMessage(), 'error');
+		flash_message(htmlspecialchars_uni($e->getMessage()), 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
@@ -481,7 +481,7 @@ function home_load_resources($allow_fallback = true){
 		);
 		if ($db->num_rows($query) > 1){
 			$db->free_result($query);
-			throw new RuntimeException('Site Pages: Multiple active database resource snapshots detected.');
+			throw new RuntimeException(HOME_LANG->pages_error_resource_multiple_active);
 		}
 		$record = $db->fetch_array($query);
 		$db->free_result($query);
@@ -491,17 +491,13 @@ function home_load_resources($allow_fallback = true){
 			
 
 			if (!hash_equals($record['checksum'], $checksum)) {
-				throw new RuntimeException(
-					'Site Pages: Database resource data failed checksum validation.'
-				);
+				throw new RuntimeException(HOME_LANG->pages_error_resource_checksum);
 			}
 
 			$data = json_decode($record['data'], true);
 
 			if (!is_array($data) || empty($data)) {
-				throw new RuntimeException(
-					'Site Pages: Database resource data is invalid or empty. read'
-				);
+				throw new RuntimeException(HOME_LANG->pages_error_resource_database_invalid);
 			}
 			
 			home_validate_resources($data, home_required_sections());
@@ -509,23 +505,19 @@ function home_load_resources($allow_fallback = true){
 		}
 	}
 	if (!$allow_fallback){
-		throw new RuntimeException("Site Pages: No active database resource snapshot could be loaded.");
+		throw new RuntimeException(HOME_LANG->pages_error_resource_no_active);
 	}
 	
 	
 	// No database record exists; load the original resource file.
 	if (!is_file($path) || !is_readable($path)) {
-		throw new RuntimeException(
-			"Site Pages: Data file missing or unreadable: {$path}"
-		);
+		throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_file_path, $path));
 	}
 
 	$data = include $path;
 
 	if (!is_array($data) || empty($data)) {
-		throw new RuntimeException(
-			'Site Pages: Resource data is invalid or empty.fallback'
-		);
+		throw new RuntimeException(HOME_LANG->pages_error_resource_fallback_invalid);
 	}
 
 	return $data;
@@ -535,17 +527,13 @@ function home_load_file_resources() {
 	$path = __DIR__ . '/home/install.dta';
 
 	if (!is_file($path) || !is_readable($path)) {
-		throw new RuntimeException(
-			'Site Pages: Data file missing or unreadable.'
-		);
+		throw new RuntimeException(HOME_LANG->pages_error_resource_file);
 	}
 
 	$data = include $path;
 
 	if (!is_array($data) || empty($data)) {
-		throw new RuntimeException(
-			'Site Pages: Resource data is invalid or empty.'
-		);
+		throw new RuntimeException(HOME_LANG->pages_error_resource_invalid);
 	}
 
 	return $data;
@@ -566,37 +554,29 @@ function home_required_sections(){
 function home_validate_resources($data, $required_sections) {
 	
 	if (!is_array($data) || empty($data)) {
-		throw new RuntimeException(
-			'Site Pages: Resource data is invalid or empty.'
-		);
+		throw new RuntimeException(HOME_LANG->pages_error_resource_invalid);
 	}
 
 	foreach ($required_sections as $section => $required_fields) {
 
 		if (!isset($data[$section]) || !is_array($data[$section])) {
-			throw new RuntimeException(
-				"Site Pages: Missing or invalid resource section: {$section}"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_section_invalid, $section));
 		}
 		if ($section === 'tables' && empty($data[$section])){
-			throw new RuntimeException('Site Pages: Resource table definitions are empty.');
+			throw new RuntimeException(HOME_LANG->pages_error_resource_empty_tables);
 		}
 
 		foreach ($data[$section] as $key => $resource) {
 
 			if (!is_array($resource)) {
-				throw new RuntimeException(
-					"Site Pages: Invalid resource entry in {$section}: {$key}"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_entry_invalid, $section, $key));
 			}
 
 			// Validate required fields.
 			foreach ($required_fields as $field) {
 
 				if (!array_key_exists($field, $resource)) {
-					throw new RuntimeException(
-						"Site Pages: Missing field '{$field}' in {$section}: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_field_missing, $field, $section, $key));
 				}
 
 				if ($section === 'tables' && in_array($field, array('mysql', 'pgsql', 'sqlite'), true)) {
@@ -606,25 +586,19 @@ function home_validate_resources($data, $required_sections) {
 						!isset($schema['fields'], $schema['keys'], $schema['options']) ||
 						!is_array($schema['fields']) || empty($schema['fields']) ||
 						!is_array($schema['keys']) || !is_string($schema['options'])) {
-						throw new RuntimeException(
-							"Site Pages: Invalid schema for table {$key} ({$field})"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_schema_invalid, $key, $field));
 					}
 
 					foreach ($schema['fields'] as $column => $definition) {
 						if (!is_string($column) || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $column) ||
 							!is_string($definition) || trim($definition) === '') {
-							throw new RuntimeException(
-								"Site Pages: Invalid column definition for table {$key} ({$field})"
-							);
+							throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_column_invalid, $key, $field));
 						}
 					}
 
 					foreach ($schema['keys'] as $definition) {
 						if (!is_string($definition) || trim($definition) === '') {
-							throw new RuntimeException(
-								"Site Pages: Invalid key definition for table {$key} ({$field})"
-							);
+							throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_key_invalid, $key, $field));
 						}
 					}
 					continue;
@@ -632,9 +606,7 @@ function home_validate_resources($data, $required_sections) {
 
 				if (!is_string($resource[$field]) &&
 					!is_int($resource[$field])) {
-					throw new RuntimeException(
-						"Site Pages: Invalid field '{$field}' in {$section}: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_field_invalid, $field, $section, $key));
 				}
 			}
 
@@ -642,26 +614,20 @@ function home_validate_resources($data, $required_sections) {
 			if ($section === 'tables' && isset($resource['indexes'])) {
 
 				if (!is_array($resource['indexes'])) {
-					throw new RuntimeException(
-						"Site Pages: Invalid indexes definition for table: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_indexes_invalid, $key));
 				}
 
 				foreach ($resource['indexes'] as $engine => $indexes) {
 
 					if (!in_array($engine, array('mysql', 'pgsql', 'sqlite'), true) ||
 						!is_array($indexes)) {
-						throw new RuntimeException(
-							"Site Pages: Invalid index definition for table: {$key}"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_index_invalid, $key));
 					}
 
 					foreach ($indexes as $index_sql) {
 
 						if (!is_string($index_sql) || trim($index_sql) === '') {
-							throw new RuntimeException(
-								"Site Pages: Invalid index SQL for table: {$key}"
-							);
+							throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_index_sql_invalid, $key));
 						}
 					}
 				}
@@ -682,11 +648,11 @@ function home_validate_required_table_definitions(array $tables){
 
 	foreach ($required_tables as $key => $name){
 		if (!isset($tables[$key])){
-			throw new RuntimeException("Site Pages: Missing required table definition: {$name}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_table_missing, $name));
 		}
 
 		if (($tables[$key]['name'] ?? '') !== $name){
-			throw new RuntimeException("Site Pages: Incorrect table name for resource: {$key}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_table_incorrect, $key));
 		}
 	}
 	$table_names = array();
@@ -695,11 +661,11 @@ function home_validate_required_table_definitions(array $tables){
 		$name = $table['name'];
 
 		if (!is_string($name) || !preg_match('/^pages_[a-z0-9_]+$/D', $name)){
-			throw new RuntimeException("Site Pages: Invalid table name for resource: {$key}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_table_name_invalid, $key));
 		}
 
 		if (isset($table_names[$name])){
-			throw new RuntimeException("Site Pages: Duplicate table name: {$name}");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_table_duplicate, $name));
 		}
 
 		$table_names[$name] = true;
@@ -742,16 +708,16 @@ function home_update_check(){
 		$lock = fopen($lock_file, 'c');
 
 		if ($lock === false){
-			throw new RuntimeException('Site Pages: Could not open upgrade lock file.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_lock_open);
 		}
 
 		if (!flock($lock, LOCK_SH | LOCK_NB, $would_block)){
 			if ($would_block){
-				$page->output_alert('Site Pages: An upgrade is already in progress.');
+				$page->output_alert(HOME_LANG->pages_upgrade_in_progress);
 				return;
 			}
 
-			throw new RuntimeException('Site Pages: Could not obtain shared upgrade lock.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_lock_shared);
 		}
 
 		$current_version = home_info()['version'];
@@ -764,17 +730,17 @@ function home_update_check(){
 			$page->output_alert("
 				<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
 				<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
-				<label for='update'>Site Pages upgrade available.&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value='Update Now'>
+				<label for='update'>".HOME_LANG->pages_upgrade_available."&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value=\"".htmlspecialchars_uni(HOME_LANG->pages_update_now)."\">
 				</form>");
 		}
 		elseif ($comparison < 0){
 			home_debug('Site Pages downgrade detected.');
-			$page->output_alert('The Site Pages plugin version is older than the installed resources. Downgrades are not supported.');
+			$page->output_alert(HOME_LANG->pages_downgrade_detected);
 		}
 	}
 	catch (Throwable $e){
 		home_debug($e->getMessage());
-		$page->output_alert($e->getMessage());
+		$page->output_alert(htmlspecialchars_uni($e->getMessage()));
 	}
 	finally {
 		if (is_resource($lock)){
@@ -788,7 +754,7 @@ function home_update(){
 	}
 
 	if (HOME_MYBB->request_method !== 'post' || !verify_post_check(HOME_MYBB->get_input('my_post_key'), true)){
-		flash_message('Security validation failed. Upgrade aborted.', 'error');
+		flash_message(HOME_LANG->pages_upgrade_security_failed, 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
@@ -799,41 +765,41 @@ function home_update(){
 		home_load_migrations();
 
 		if (!defined('HOME_UPDATE_VERSION')){
-			throw new RuntimeException('Site Pages: Missing or invalid update file.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_file_invalid);
 		}
 
 		if (HOME_UPDATE_VERSION !== home_info()['version']){
-			throw new RuntimeException('Site Pages: Update file version does not match the plugin version.'.HOME_UPDATE_VERSION." Expected ".home_info()['version'] );
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_upgrade_version_mismatch, HOME_UPDATE_VERSION, home_info()['version']));
 		}
 
 		$lock_file = MYBB_ROOT.'cache/.sitepages_upgrade.lock';
 		$lock = fopen($lock_file, 'c');
 
 		if ($lock === false){
-			throw new RuntimeException('Site Pages: Could not open upgrade lock file.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_lock_open);
 		}
 
 		if (!flock($lock, LOCK_EX | LOCK_NB)){
-			throw new RuntimeException('Site Pages: Could not obtain exclusive upgrade lock.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_lock_exclusive);
 		}
 
 		$version = home_get_installed_version();
 		$comparison = version_compare(HOME_UPDATE_VERSION, $version);
 
 		if ($comparison === 0){
-			throw new RuntimeException('Site Pages: Plugin is already up to date.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_current);
 		}
 
 		if ($comparison < 0){
-			throw new RuntimeException('Site Pages: Downgrades are not supported.');
+			throw new RuntimeException(HOME_LANG->pages_error_upgrade_no_downgrade);
 		}
 		
 		\SitePages\Migrations\upgrade_installation();
 
-		flash_message('Site Pages successfully updated.', 'success');
+		flash_message(HOME_LANG->pages_upgrade_success, 'success');
 	}
 	catch (Throwable $e){
-		flash_message($e->getMessage(), 'error');
+		flash_message(htmlspecialchars_uni($e->getMessage()), 'error');
 	}
 	finally {
 		if (is_resource($lock)){
@@ -846,21 +812,21 @@ function home_update(){
 
 function home_get_installed_version(): string {
 	if (!HOME_DB->table_exists('pages_resources')){
-		throw new RuntimeException('Site Pages: Resource table is missing.');
+		throw new RuntimeException(HOME_LANG->pages_error_resource_storage_missing);
 	}
 
 	$query = HOME_DB->simple_select('pages_resources', 'version', "active='1'");
 
 	if (HOME_DB->num_rows($query) != 1){
 		HOME_DB->free_result($query);
-		throw new RuntimeException('Site Pages: Invalid active resource snapshot.');
+		throw new RuntimeException(HOME_LANG->pages_error_resource_active_invalid);
 	}
 
 	$version = HOME_DB->fetch_field($query, 'version');
 	HOME_DB->free_result($query);
 
 	if (!is_string($version) || trim($version) === ''){
-		throw new RuntimeException('Site Pages: Invalid installed version.');
+		throw new RuntimeException(HOME_LANG->pages_error_resource_version_invalid);
 	}
 	
 	return $version;
@@ -959,18 +925,14 @@ function home_validate_table_changes($changes){
 			break;
 
 		default:
-			throw new RuntimeException(
-				"Unsupported database type"
-			);
+			throw new RuntimeException(HOME_LANG->pages_error_schema_database_unsupported);
 	}
 
 	foreach ($changes as $table => $change){
 		// No primary key changes
 		if (isset($change['removed']['id']) ||
 			isset($change['modified']['id'])){
-			throw new RuntimeException(
-				"Changes to the primary key column in {$table} are not supported"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_primary_column, $table));
 		}
 
 		$changed_keys = array_merge(
@@ -983,28 +945,20 @@ function home_validate_table_changes($changes){
 		);
 		foreach ($changed_keys as $key){
 			if (preg_match('/\bPRIMARY\s+KEY\b/i', $key)){
-				throw new RuntimeException(
-					"Primary key changes in {$table} are not supported"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_primary_key, $table));
 			}
 			if (!preg_match($key_pattern, $key)){
-				throw new RuntimeException(
-					"Unsupported key definition in {$table}: {$key}"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_unsupported_table_key, $table, $key));
 			}
 		}
 		foreach ($changed_fields as $field => $definition){
 			if (preg_match('/\bPRIMARY\s+KEY\b/i', $definition)){
-				throw new RuntimeException(
-					"Primary key definition changes in {$table}.{$field} are not supported"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_primary_definition, $table, $field));
 			}
 		}
 		// No table option changes
 		if ($change['options_changed']){
-			throw new RuntimeException(
-				"Table option changes in {$table} are not supported"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_table_options, $table));
 		}
 	}
 }
@@ -1055,7 +1009,7 @@ function home_validate_column_changes($table, $current_fields, $new_fields){
 			$new_match = (bool)preg_match($pattern, $new_definition);
 
 			if ($current_match !== $new_match){
-				throw new RuntimeException("Changes to {$keyword} in {$table}.{$field} are not supported");
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_protected_keyword, $keyword, $table, $field));
 			}
 		}
 
@@ -1064,7 +1018,7 @@ function home_validate_column_changes($table, $current_fields, $new_fields){
 			$pattern = '/\b'.$keyword.'\b/i';
 
 			if (preg_match($pattern, $current_definition) || preg_match($pattern, $new_definition)){
-				throw new RuntimeException("Changes involving {$keyword} in {$table}.{$field} are not supported");
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_unsupported_keyword, $keyword, $table, $field));
 			}
 		}
 	}
@@ -1104,9 +1058,7 @@ function home_apply_table_changes($changes){
 		foreach ($change['removed_indexes'] as $index_sql){
 			// Remove index.
 			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
-				throw new RuntimeException(
-					"Invalid index definition: {$index_sql}"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_invalid, $index_sql));
 			}
 
 			$index = $matches[1];
@@ -1128,9 +1080,7 @@ function home_apply_table_changes($changes){
 				}
 
 				if (home_index_exists($table, $index)){
-					throw new RuntimeException(
-						"Failed to remove index {$index} from {$table}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_remove, $index, $table));
 				}
 
 				home_debug("Removed index {$index} from {$table}");
@@ -1196,9 +1146,7 @@ function home_apply_table_changes($changes){
 		// 5. Create new indexes.
 		foreach ($change['added_indexes'] as $index_sql){
 			if (!preg_match('/^CREATE INDEX\s+(\w+)\s+ON\s+/i', $index_sql, $matches)){
-				throw new RuntimeException(
-					"Invalid index definition: {$index_sql}"
-				);
+				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_invalid, $index_sql));
 			}
 
 			$index = $matches[1];
@@ -1215,7 +1163,7 @@ function home_create_table(array $table){
 	$db_type = rtrim(HOME_DB->type, 'i');
 
 	if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
-		throw new RuntimeException("Site Pages: Unsupported database driver: {$db_type}");
+		throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_db_driver, $db_type));
 	}
 
 	$schema = $table[$db_type];
@@ -1269,7 +1217,7 @@ function home_load_migration_status(): array {
 
 	if (HOME_DB->num_rows($query) !== 1){
 		HOME_DB->free_result($query);
-		throw new RuntimeException('Site Pages: Unable to identify active migration journal.');
+		throw new RuntimeException(HOME_LANG->pages_error_migration_journal_missing);
 	}
 
 	$record = HOME_DB->fetch_array($query);
@@ -1281,7 +1229,7 @@ function home_load_migration_status(): array {
 		$status = json_decode($record['migrations'], true, 512, JSON_THROW_ON_ERROR);
 
 		if (!is_array($status)){
-			throw new RuntimeException('Site Pages: Invalid migration journal.');
+			throw new RuntimeException(HOME_LANG->pages_error_migration_journal_invalid);
 		}
 	}
 
@@ -1301,7 +1249,7 @@ function home_save_migration_status(int $resource_id, array $status): void {
 	$saved = home_load_migration_status();
 
 	if ($saved['id'] !== $resource_id || $saved['status'] !== $status){
-		throw new RuntimeException('Site Pages: Migration journal write verification failed.');
+		throw new RuntimeException(HOME_LANG->pages_error_migration_journal_verify_failed);
 	}
 }
 /***********************************************************************
@@ -1342,7 +1290,7 @@ function home_has_installation(){
 function home_validate_required_tables($section, $current_section){
 	foreach ($section as $key => $table){
 		if (isset($current_section[$key]) && !HOME_DB->table_exists($table['name'])){
-			throw new RuntimeException("Required table {$table['name']} is missing. Please restore your Site Pages database tables from a known good backup.");
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_integrity_required_table, $table['name']));
 		}
 	}
 }
@@ -1394,33 +1342,33 @@ function home_set_damage_state(bool $damaged): int {
 function home_install_failure(array $errors, int $state){
 	//
 	home_debug($errors);
-	$content = '<p style="color:#C00;text-align:center;"><b>Site Pages has detected one or more problems with the integrity of its installation.</b></p>';
+	$content = '<p style="color:#C00;text-align:center;"><b>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_description).'</b></p>';
 		if(isset($errors['missing_tables'])){
-			$content .= '<p><strong>Missing Tables</strong></p><ul>';
+			$content .= '<p><strong>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_missing_tables).'</strong></p><ul>';
 			foreach ($errors['missing_tables'] as $missing){
 				$content .= '<li>'.htmlspecialchars_uni(TABLE_PREFIX.$missing).'</li>';
 			}
 			$content .="</ul>";
 		}
 		if (isset($errors['resource_errors'])){
-			$content .= '<p><strong>Resource Errors</strong></p><ul>';
+			$content .= '<p><strong>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_resource_errors).'</strong></p><ul>';
 			foreach ($errors['resource_errors'] as $error){
 				$content .= '<li>'.htmlspecialchars_uni($error).'</li>';
 			}
 			$content .= '</ul>';
 		}
 		$content .= '<hr />';
-		$content .= '<p><strong>Recommended Action</strong></p>';
-		$content .= '<p>Please resolve the problems listed above before attempting to use or update Site Pages.</p>';
-		$content .= '<p>Where database tables or data are missing, you should restore them from a known good backup.</p>';
-		$content .= '<p>Once the problems have been resolved, refresh this page to repeat the installation integrity check.</p>';
+		$content .= '<p><strong>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_recommended_action).'</strong></p>';
+		$content .= '<p>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_resolve).'</p>';
+		$content .= '<p>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_restore).'</p>';
+		$content .= '<p>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_refresh).'</p>';
 		if ($state & HOME_DISABLED){
 			echo '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
 			echo '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
 		}
 		echo '<div id="install_failure_modal" class="modal-container" style="display:block;">';
 		echo '<div class="modal-content">';
-		echo home_generate_modal('Site Pages Installation Failure', $content, 'home_close_failure_modal()');
+		echo home_generate_modal(HOME_LANG->pages_integrity_title, $content, 'home_close_failure_modal()');
 		echo '</div></div>';
 }
 function home_is_operational(): bool {
@@ -1598,7 +1546,7 @@ function home_save_record(array $record): int {
 	// database-driver-specific insert ID behaviour.
 	$id = home_find_record_id($table, $key, $where);
 	if (!$id){
-		throw new RuntimeException("Site Pages: Unable to verify inserted record in {$table}.");
+		throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_record_verify, $table));
 	}
 
 	return $id;
@@ -1651,9 +1599,7 @@ function home_index_exists($table, $index){
 function home_pgsql_modify_column($table, $field, $definition){
 	// PostgreSQL modify column.
 	if (!HOME_DB->field_exists($field, $table)){
-		throw new RuntimeException(
-			"Column {$field} does not exist in {$table}"
-		);
+		throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_column_missing, $field, $table));
 	}
 	$default = false;
 
@@ -1668,7 +1614,7 @@ function home_pgsql_modify_column($table, $field, $definition){
 	$type = trim(preg_replace('/\bNOT NULL\b/i', '', $definition));
 	$type = trim(preg_replace('/\bUNIQUE\b/i', '', $type));
 	if (!HOME_DB->modify_column($table, $field,	$type, $not_null, $default)){
-		throw new RuntimeException("Failed to modify column {$field} in {$table}");
+		throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_column_modify, $field, $table));
 	}
 }
 
@@ -1697,9 +1643,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 
 	try {
 		if (HOME_DB->table_exists($table.'_rebuild')){
-			throw new RuntimeException(
-				"Replacement table {$replacement_table} already exists"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_replacement_exists, $replacement_table));
 		}
 		home_debug("Creating replacement table: {$replacement_table}");
 		HOME_DB->db->query("BEGIN IMMEDIATE")->closeCursor();
@@ -1757,9 +1701,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 		$query->closeCursor();
 
 		if ($original_count !== $replacement_count){
-			throw new RuntimeException(
-				"Record count mismatch whilst rebuilding {$table}"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_record_count, $table));
 		}
 
 		home_debug("Verified {$replacement_count} records in {$replacement_table}");
@@ -1817,9 +1759,7 @@ if ($original_sequence !== false){
 		$query->closeCursor();
 
 		if ($restored_sequence === false ||	(int)$restored_sequence < (int)$original_sequence){
-			throw new RuntimeException(
-				"Failed to preserve AUTOINCREMENT sequence for {$table}"
-			);
+			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_sequence, $table));
 		}
 
 		home_debug("Verified AUTOINCREMENT sequence: {$restored_sequence}");
@@ -1850,9 +1790,7 @@ function home_mysql_apply_keys($table, $change, $type){
 		case 'remove':
 			foreach ($change['removed_keys'] as $key){
 				if (!preg_match('/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i', $key, $matches)){
-					throw new RuntimeException(
-						"Unsupported key definition: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_unsupported, $key));
 				}
 
 				$index_name = $matches[1];
@@ -1861,9 +1799,7 @@ function home_mysql_apply_keys($table, $change, $type){
 					HOME_DB->drop_index($table, $index_name);
 
 					if (home_index_exists($table, $index_name)){
-						throw new RuntimeException(
-							"Failed to remove key {$index_name} from {$table}"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_remove, $index_name, $table));
 					}
 
 					home_debug("Removed key {$index_name} from {$table}");
@@ -1875,18 +1811,14 @@ function home_mysql_apply_keys($table, $change, $type){
 			foreach ($change['added_keys'] as $key){
 				// Add key
 				if (!preg_match('/^UNIQUE\s+KEY\s+`([^`]+)`\s*\(/i', $key, $matches)){
-					throw new RuntimeException(
-						"Unsupported key definition: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_unsupported, $key));
 				}
 			$index_name = $matches[1];
 				if (!home_index_exists($table, $index_name)){
 					$sql = "ALTER TABLE ".TABLE_PREFIX."{$table} ADD {$key}";
 					HOME_DB->write_query($sql);
 					if (!home_index_exists($table, $index_name)){
-						throw new RuntimeException(
-							"Failed to add key {$index_name} to {$table}"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_add, $index_name, $table));
 					}
 
 				home_debug("Added key {$index_name} to {$table}");
@@ -1895,9 +1827,7 @@ function home_mysql_apply_keys($table, $change, $type){
 			break;
 
 		default:
-			throw new InvalidArgumentException(
-				"Invalid key operation: {$type}"
-			);
+			throw new InvalidArgumentException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_operation, $type));
 	}
 }
 function home_pgsql_apply_keys($table, $change, $type){
@@ -1906,9 +1836,7 @@ function home_pgsql_apply_keys($table, $change, $type){
 			//remove key
 			foreach ($change['removed_keys'] as $key){
 				if (!preg_match('/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i', $key, $matches)){
-					throw new RuntimeException(
-						"Unsupported key definition: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_unsupported, $key));
 				}
 				$constraint_name = $matches[1];
 				if (home_pgsql_constraint_exists($table, $constraint_name)){
@@ -1916,9 +1844,7 @@ function home_pgsql_apply_keys($table, $change, $type){
 					HOME_DB->write_query($sql);
 
 					if (home_pgsql_constraint_exists($table, $constraint_name)){
-						throw new RuntimeException(
-							"Failed to remove key {$constraint_name} from {$table}"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_remove, $constraint_name, $table));
 					}
 					home_debug("Removed key {$constraint_name} from {$table}");
 				}
@@ -1928,9 +1854,7 @@ function home_pgsql_apply_keys($table, $change, $type){
 			//add key
 			foreach ($change['added_keys'] as $key){
 				if (!preg_match('/^CONSTRAINT\s+(\w+)\s+UNIQUE\s*\(/i', $key, $matches)){
-					throw new RuntimeException(
-						"Unsupported key definition: {$key}"
-					);
+					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_unsupported, $key));
 				}
 				$constraint_name = $matches[1];
 				if (!home_pgsql_constraint_exists($table, $constraint_name)){
@@ -1938,18 +1862,14 @@ function home_pgsql_apply_keys($table, $change, $type){
 					HOME_DB->write_query($sql);
 
 					if (!home_pgsql_constraint_exists($table, $constraint_name)){
-						throw new RuntimeException(
-							"Failed to Add key {$constraint_name} to {$table}"
-						);
+						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_add, $constraint_name, $table));
 					}
 					home_debug("added key {$constraint_name} to {$table}");
 				}
 			}
 			break;
 		default:
-			throw new InvalidArgumentException(
-				"Invalid key operation: {$type}"
-			);	
+			throw new InvalidArgumentException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_key_operation, $type));
 	}	
 }
 function home_pgsql_constraint_exists($table, $constraint){

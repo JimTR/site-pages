@@ -26,36 +26,36 @@ function home_page_layout( int $page_id ){
 	foreach ($page_blocks as $block) {
 		switch ($block['zone']){
 			case 0:
-				$zone = "Top";
+				$zone = $lang->pages_blocks_zonetop;
 				break;
 			case 1:
-				$zone = "Left";
+				$zone = $lang->pages_blocks_zoneleft;
 				break;
 			case 2:
-				$zone = "Right";
+				$zone = $lang->pages_blocks_zoneright;
 				break;
 			case 3:
-				$zone = "Bottom";
+				$zone = $lang->pages_blocks_zonebottom;
 				break;
 		}
 		$title = htmlspecialchars_uni($block['title']);
 		$title_mode = (int)$block['title_mode'];
 
-		$c_blocks .= '<option value="'.(int)$block['block_id'].'" data-zone="'.(int)$block['zone'].'" data-title="'.$title.'" data-title-mode="'.$title_mode.'">'.$title.' ('.$zone.')</option>';
+		$c_blocks .= '<option value="'.(int)$block['block_id'].'" data-zone="'.(int)$block['zone'].'" data-title="'.$title.'" data-title-mode="'.$title_mode.'">'.$title.' ('.htmlspecialchars_uni($zone).')</option>';
 	}
 	$c_blocks .="</select>";
 	// start the from
 	$zone_blocks = '<select id="zone_blocks" size="7">';
-	$zone_blocks .= '<option value="" disabled selected>No Blocks defined</option>';
+	$zone_blocks .= '<option value="" disabled selected>'.htmlspecialchars_uni($lang->pages_layout_no_blocks).'</option>';
 	$zone_blocks .= '</select>';
 	$form = new Form("index.php?module=pages/pages&action=layout&id=$page_id", "post","layout_form",array('id' =>'layout_form'));
 
 	ob_start();
 	$radio_options = array(
-		$form->generate_radio_button("zone", 0, "Top", array("checked" => true)),
-		$form->generate_radio_button("zone", 1, "Left", array("checked" => false)),
-		$form->generate_radio_button("zone", 2, "Right", array("checked" => false)),
-		$form->generate_radio_button("zone", 3, "Bottom", array("checked" => false))
+		$form->generate_radio_button("zone", 0, $lang->pages_blocks_zonetop, array("checked" => true)),
+		$form->generate_radio_button("zone", 1, $lang->pages_blocks_zoneleft, array("checked" => false)),
+		$form->generate_radio_button("zone", 2, $lang->pages_blocks_zoneright, array("checked" => false)),
+		$form->generate_radio_button("zone", 3, $lang->pages_blocks_zonebottom, array("checked" => false))
 	);
 	echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
 	echo $form->generate_hidden_field('do','savelayout');
@@ -63,26 +63,26 @@ function home_page_layout( int $page_id ){
 	$test = $_SERVER['QUERY_STRING'];
 	$zone_radios = implode('',$radio_options);
 	$form_container = new FormContainer(""); // title the form however this should be titled at the modal & not here the title should be removed
-	$form_container->output_row("","","<div><div style='float:left'><b>Select Zone To Edit</b></div><div style='float:left'>$zone_radios</div></div>",'');
-	$a = "<div style='float:left;width:33%;'><span style='float:left;padding-bottom: 2%;padding-right:2%;'><b>Available Blocks</b></span> $a_blocks</div>";
-	$b ="<div style='float:left;width:33%'><span style='float:left;padding-right:2%;'><b>Current Page Blocks</b><br></span> $c_blocks</div>";
+	$form_container->output_row("","","<div><div style='float:left'><b>{$lang->pages_layout_select_zone}</b></div><div style='float:left'>$zone_radios</div></div>",'');
+	$a = "<div style='float:left;width:33%;'><span style='float:left;padding-bottom: 2%;padding-right:2%;'><b>{$lang->pages_layout_available_blocks}</b></span> $a_blocks</div>";
+	$b ="<div style='float:left;width:33%'><span style='float:left;padding-right:2%;'><b>{$lang->pages_layout_current_blocks}</b><br></span> $c_blocks</div>";
 	$zone_controls = "
 	<div id='zone-controls'>
-		<button type='button' id='move-up'>Move Up</button>
-		<button type='button' id='move-down'>Move Down</button>
-		<button type='button' id='remove-block'>Remove</button>
+		<button type='button' id='move-up'>{$lang->pages_layout_move_up}</button>
+		<button type='button' id='move-down'>{$lang->pages_layout_move_down}</button>
+		<button type='button' id='remove-block'>{$lang->pages_layout_remove}</button>
 	</div>
 	<div id='block-title-control'>
-	<b>Show Title:</b>
-	<label><input type='radio' name='block_title_mode' value='-1' disabled> Default</label>
-	<label><input type='radio' name='block_title_mode' value='1' disabled> On</label>
-	<label><input type='radio' name='block_title_mode' value='0' disabled> Off</label>
+	<b>{$lang->pages_title_enabled}:</b>
+	<label><input type='radio' name='block_title_mode' value='-1' disabled> {$lang->pages_layout_default}</label>
+	<label><input type='radio' name='block_title_mode' value='1' disabled> {$lang->pages_layout_on}</label>
+	<label><input type='radio' name='block_title_mode' value='0' disabled> {$lang->pages_layout_off}</label>
 </div>
 ";
 
 $c = "
 	<div style='float:left;width:33%;' id='selected-zone'>
-		<span style='float:left;padding-right:4%;'><b>Selected Zone</b></span>
+		<span style='float:left;padding-right:4%;'><b>{$lang->pages_layout_selected_zone}</b></span>
 		<div style='float:left;padding-bottom:2%;'>
 			$zone_blocks
 		</div>
@@ -100,7 +100,7 @@ $c = "
 	 $form->output_submit_wrapper($buttons);
 	 $form->end();
 	 echo '<script>
-		var page_blocks = '.json_encode($page_blocks).';
+		var page_blocks = '.json_encode($page_blocks, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE).';
 		</script>';
 	$layout_html = ob_get_clean();
 	return $layout_html;
@@ -108,13 +108,13 @@ $c = "
 
 function home_page_layout_modal() {
 	// display the modal
-	global $mybb;
+	global $mybb, $lang;
 	$page_id = (int)$mybb->get_input('id');
 	$layout = home_page_layout($page_id);
 	$content = "
 		<div class='modal'>
 			<div class='thead'>
-				Page Layout
+				{$lang->pages_layout_title}
 				 <button type='button' class='modal-close' onclick='home_close_layout_modal()'>&times;</button>
 			</div>
 			<div class='tborder'>

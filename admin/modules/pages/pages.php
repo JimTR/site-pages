@@ -25,7 +25,7 @@ switch ($action){
 			$id = 0;
 		}
 		elseif ($id < 1){
-			flash_message('Invalid page ID.', 'error');
+			flash_message($lang->pages_pages_invalidid, 'error');
 			admin_redirect($return_url);
 		}
 
@@ -33,14 +33,14 @@ switch ($action){
 			home_module_require_post($return_url);
 			$expected = $action === 'addpage' ? 'newpage' : 'savepage';
 			if ($do !== $expected){
-				flash_message('Invalid page action.', 'error');
+				flash_message($lang->pages_invalid_page_action, 'error');
 				admin_redirect($return_url);
 			}
 			home_save_object($mybb->input);
 		}
 
 		if (home_action_page_form($id) === false){
-			flash_message('Invalid page ID.', 'error');
+			flash_message($lang->pages_pages_invalidid, 'error');
 			admin_redirect($return_url);
 		}
 		break;
@@ -118,21 +118,21 @@ var templates = {
 				$default_indicator = "";
 			}
 			$title = "<a href=\"index.php?module=pages/pages&amp;action=editpage&amp;id=".(int)$mypage['id']."\">" . htmlspecialchars_uni($mypage['title']) . "</a>" . $default_indicator;
-			$title .= "<div style='padding-top:1%'><a href='{$mybb->settings['bburl']}/home.php?page={$mypage['name']}' target='_blank'>View Page </a> {$mybb->settings['bburl']}/home.php?page={$mypage['name']}</div>";
+			$title .= "<div style='padding-top:1%'><a href='{$mybb->settings['bburl']}/home.php?page={$mypage['name']}' target='_blank'>{$lang->pages_pages_viewpage}</a> {$mybb->settings['bburl']}/home.php?page={$mypage['name']}</div>";
 			$enabled = ($mypage['enabled'] == "1") ? "<span class='green'>".$lang->pages_pages_yes."</span>" : "<span class='red'>".$lang->pages_pages_no."</span>";
-			$delete_page = htmlspecialchars_uni($mypage['title']);
+			$delete_prompt = home_delete_prompt($lang->pages_delete_page_title, $lang->sprintf($lang->pages_delete_page_confirm, $mypage['title']), 'deletepage');
 			$buttons = "<form method=\"post\" action=\"index.php?module=pages/pages\">";
 			$buttons .= "<input type=\"hidden\" name=\"my_post_key\" value=\"" . $mybb->post_code . "\">";
 			$buttons .= "<input type=\"hidden\" name=\"id\" value=\"" . (int)$mypage['id'] . "\">";
 			$buttons .= "<input type=\"hidden\" name=\"action\" id=\"page_action\" value=\"\">";
 			if ($mypage['enabled'] == "1") {
-				$buttons .= "<button class='popup_button button-disable' type=\"submit\" onclick=\"this.form.elements['action'].value='disablepage';\">Disable</button>";
+				$buttons .= "<button class='popup_button button-disable' type=\"submit\" onclick=\"this.form.elements['action'].value='disablepage';\">{$lang->pages_disable}</button>";
 			}
 			else {
-				$buttons .= "<button class='popup_button button-enable' type=\"submit\" onclick=\"this.form.elements['action'].value='enablepage';\">Enable</button>";
+				$buttons .= "<button class='popup_button button-enable' type=\"submit\" onclick=\"this.form.elements['action'].value='enablepage';\">{$lang->pages_enable}</button>";
 			}
-			$buttons .= "<button class='popup_button button-delete' type=\"button\" onclick=\"var pageForm = this.form; MyBB.prompt(['Delete page', 'Are you sure you want to delete the $delete_page page?'], {buttons:[{title:'Yes',value:true},{title:'No',value:false}],submit:function(e,v){if(v === true){pageForm.elements['action'].value='deletepage';pageForm.submit();}}}); return false;\">";
-			$buttons .= "Delete</button>";
+			$buttons .= "<button class='popup_button button-delete' type=\"button\" onclick=\"{$delete_prompt}\">";
+			$buttons .= "{$lang->pages_delete}</button>";
 			$buttons .= "</form>";
 			$groups_array = explode(",", $mypage['visible']);
 			$valid_groups = array();
@@ -144,14 +144,14 @@ var templates = {
 			}
 			if (count($valid_groups) > 0) {
 				$groups_select = "<select class=\"text_input\">";
-				$groups_select .= "<option selected>Visible to " . count($valid_groups) . " group(s)</option>";
+				$groups_select .= "<option selected>".$lang->sprintf($lang->pages_groups_count, count($valid_groups))."</option>";
 				foreach ($valid_groups as $group_title) {
 					$groups_select .= "<option>" . htmlspecialchars_uni($group_title) . "</option>";
 				}
 				$groups_select .= "</select>";
 			}
 			else {
-				$groups_select = "<span class='red'>No user groups can view</span>";
+				$groups_select = "<span class='red'>{$lang->pages_groups_none}</span>";
 			}
 
 
@@ -165,13 +165,14 @@ var templates = {
 		}
 	}
 	$table->output($lang->pages_page_management);
-	echo  " <em class='red' style='padding-left:10px;'>*</em> &nbsp;Default page";
+	echo  " <em class='red' style='padding-left:10px;'>*</em> &nbsp;{$lang->pages_default_indicator}";
 	$page->output_footer();
 }
 
 function home_action_page_form(int $id = 0){
 	global $db, $mybb, $page, $lang, $sub_tabs;
 	 $page->extra_header = '<link rel="stylesheet" href="modules/pages/sitepages.css" />';
+	$page->extra_header .= home_layout_language_js();
 	 $page->extra_header .= '<script type="text/javascript" src="modules/pages/sitepages.js"></script>';
 	 home_load_codemirror();
 	$is_new = ($id < 1);
@@ -233,7 +234,7 @@ function home_action_page_form(int $id = 0){
 		<div class="group-dropdown" id="visible_dropdown">
 		<button type="button" class="group-dropdown-toggle"
 			onclick="toggleGroupDropdown()">
-			Select usergroups &#9662;
+			'.htmlspecialchars_uni($lang->pages_select_usergroups).' &#9662;
 		</button>
 		<div class="group-dropdown-content" id="visible_options">';
 
@@ -267,15 +268,15 @@ function home_action_page_form(int $id = 0){
 	$title_field = "<div class='label'>{$lang->pages_pages_title} <em class='red'>*</em></div><div class='control'>" . $form->generate_text_box('title', $page_data['title'], array('id' => 'title', 'style'=>'width:90%;')) . "</div>";
 	$slug_field = "<span class='label'>{$lang->pages_pages_name} <em class='red'>*</em></span><div class='control'>" . $form->generate_text_box('name', $page_data['name'], array('id' => 'name', 'style'=>'width:60%;')) . "</div>";
 	$enabled_field = "<span class='label-option'>{$lang->pages_pages_isenabled}</span><div class='control-option'>" . $form->generate_radio_button('enabled', '1', $lang->pages_pages_yes, array('checked' => $enabled_yes)) . "" . $form->generate_radio_button('enabled', '0', $lang->pages_pages_no, array('checked' => $enabled_no)) . "</div>";
-	$default_field = "<span class='label-option'>{$lang->pages_default}</span><div class='control-option'>" . $form->generate_radio_button('is_default', '1', "Yes", array('checked' => $default_yes)) . "" . $form->generate_radio_button('is_default', '0', "No", array('checked' => $default_no)) . "</div>";
-	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Left Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],$width_options)."</div>";
-	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>Right Block</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],$width_options)."</div>";
+	$default_field = "<span class='label-option'>{$lang->pages_default}</span><div class='control-option'>" . $form->generate_radio_button('is_default', '1', $lang->pages_pages_yes, array('checked' => $default_yes)) . "" . $form->generate_radio_button('is_default', '0', $lang->pages_pages_no, array('checked' => $default_no)) . "</div>";
+	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>{$lang->pages_left_block}</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],$width_options)."</div>";
+	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>{$lang->pages_right_block}</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],$width_options)."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
 	$form_container->output_row("", "", "<div style='float:left;width:20%'>$title_field</div><div style='float:left;width:20%'>$slug_field</div><div style='float:left;width:15%'>$enabled_field</div><div style='float:left;width:15%'>$default_field</div><div style='float:left;width:15%'>$visible_field</div>", '');
-	$form_container->output_row("","","<div style='float:left;font-weight:bold;'>Block Widths</div><div style='float:left;width:50%;'>$left_width $right_width<span style='padding-left:4%;'>Widths in pixels. Enter <b>0</b> to use the global default.</span></div>");
-	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>Page HTML Markup</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>This forms the primary rendering container layout area of your public page.</div>" . $form->generate_text_area('content', $page_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
-	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>PHP Code Enabled</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>php code that is used with HTML markup</div>".$form->generate_text_area('php', $page_data['php'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
+	$form_container->output_row("","","<div style='float:left;font-weight:bold;'>{$lang->pages_block_widths}</div><div style='float:left;width:50%;'>$left_width $right_width<span style='padding-left:4%;'>{$lang->pages_block_widths_desc}</span></div>");
+	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_html_markup}</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_html_markup_desc}</div>" . $form->generate_text_area('content', $page_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
+	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_php_enabled}</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_php_desc}</div>".$form->generate_text_area('php', $page_data['php'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
 	$form_container->output_row("","","$html_content $php_field");
 	$form_container->end();
 	$layout_button = "<button type='submit' class='button' name='manage_layout' value='1'>{$lang->pages_manage_layout}</button>";

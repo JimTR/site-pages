@@ -98,7 +98,7 @@ function home_action_delete_object($table, $tab){
 
 function home_save_object($data) {
 	//die('<pre>' . print_r($data, true) . '</pre>');
-	global  $db, $mybb;
+	global $db, $mybb, $lang;
 	$db_type = $mybb->config['database']['type']; // get the database type, ready for transactions
 	$id = isset($data['id']) ? (int)$data['id'] : 0;
 	$visible = isset($data['visible']) && is_array($data['visible']) ? implode(",", array_map('intval', $data['visible'])) : '';
@@ -109,25 +109,25 @@ function home_save_object($data) {
 			$title = isset($data['title']) ? trim($data['title']) : '';
 			$name = isset($data['name']) ? trim($data['name']) : '';
 			if ($title === '' || $name === '') {
-				flash_message('Both page title and page name are required.', 'error');
+				flash_message($lang->pages_require_page_title_name, 'error');
 				admin_redirect("index.php?module=pages/pages&action=addpage");
 			}
 			if (!$db->table_exists('pages_pages')) {
-				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
+				flash_message($lang->pages_missing_table, 'error');
 				admin_redirect($return_url);
 			}
 			$left_width = $mybb->get_input('left_width', MyBB::INPUT_INT);
 			$right_width = $mybb->get_input('right_width', MyBB::INPUT_INT);
 
 			if ($left_width < 0 || $left_width > 1000 || $right_width < 0 || $right_width > 1000){
-				flash_message('Invalid block width.', 'error');
+				flash_message($lang->pages_invalid_width, 'error');
 				admin_redirect($return_url);
 			}
 			$name_sql = $db->escape_string($name);
 			$query = $db->simple_select('pages_pages', 'name', "name='{$name_sql}'");
 			$dup = $db->fetch_field($query, 'name');
 			if(!empty($dup)){
-				flash_message("This page name already exists. $dup", 'error');
+				flash_message($lang->sprintf($lang->pages_duplicate_page_name, htmlspecialchars_uni($dup)), 'error');
 				admin_redirect("index.php?module=pages/pages&action=addpage");
 			}
 			$insert_data = array(
@@ -148,14 +148,14 @@ function home_save_object($data) {
 			$db->insert_query('pages_pages', $insert_data);
 			$id = (int) $db->insert_id();
 			if ($id < 1) {
-				flash_message('Unable to create the page.', 'error');
+				flash_message($lang->pages_create_page_failed, 'error');
 				admin_redirect($return_url);
 			}
 			if (isset($data['manage_layout'])) {
 				$redirect_url = "index.php?module=pages/pages&action=editpage&id={$id}&open_layout=1";
 				admin_redirect($redirect_url);
 			}
-			flash_message("{$data['title']} saved successfully", 'success');
+			flash_message($lang->sprintf($lang->pages_object_saved, htmlspecialchars_uni($data['title'])), 'success');
 			$redirect_url = "index.php?module=pages/pages&action=editpage&id={$id}";
 			admin_redirect($redirect_url);
 			break;
@@ -175,18 +175,18 @@ function home_save_object($data) {
 				'right_width' => max(0, (int)($data['right_width'] ?? 0)),
 			);
 			if ($id < 1) {
-				flash_message('Invalid page ID.', 'error');
+				flash_message($lang->pages_pages_invalidid, 'error');
 				admin_redirect($return_url);
 			}
 			if (!$db->table_exists('pages_pages')) {
-				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
+				flash_message($lang->pages_missing_table, 'error');
 				admin_redirect($return_url);
 			}
 			$left_width = $mybb->get_input('left_width', MyBB::INPUT_INT);
 			$right_width = $mybb->get_input('right_width', MyBB::INPUT_INT);
 
 			if ($left_width < 0 || $left_width > 1000 || $right_width < 0 || $right_width > 1000){
-				flash_message('Invalid block width.', 'error');
+				flash_message($lang->pages_invalid_width, 'error');
 				admin_redirect($return_url);
 			}
 			if ((int) $data['is_default'] === 1) {
@@ -198,7 +198,7 @@ function home_save_object($data) {
 				//flash_message("Page saved successfully", 'success');
 				admin_redirect($redirect_url);
 			}
-			flash_message("{$data['title']} saved successfully", 'success');
+			flash_message($lang->sprintf($lang->pages_object_saved, htmlspecialchars_uni($data['title'])), 'success');
 			admin_redirect("index.php?module=pages/pages&action=editpage&id={$id}");
 
 			break;
@@ -212,27 +212,27 @@ function home_save_object($data) {
 			$blocks = array_values($blocks);
 			$zones = array_values($zones);
 			if ($id < 1 || !$db->table_exists('pages_layout')) {
-				flash_message('Invalid page or missing layout table.', 'error');
+				flash_message($lang->pages_invalid_layout_page, 'error');
 				admin_redirect($return_url);
 			}
 			if (!$db->fetch_field($db->simple_select('pages_pages', 'id', "id='{$id}'"),'id')) {
-				flash_message('Invalid page ID.', 'error');
+				flash_message($lang->pages_pages_invalidid, 'error');
 				admin_redirect($return_url);
 			}
 			if (count($blocks) !== count($zones) || count($blocks) !== count($title_modes)){
-				flash_message('Corrupt Layout Data.', 'error');
+				flash_message($lang->pages_layout_corrupt, 'error');
 				admin_redirect($return_url);
 			}
 			$valid_zones = array(0, 1, 2, 3);
 			foreach ($zones as $zone) {
 				if (filter_var($zone, FILTER_VALIDATE_INT) === false || !in_array((int) $zone, $valid_zones, true)) {
-					flash_message('Invalid Zone.', 'error');
+					flash_message($lang->pages_layout_invalid_zone, 'error');
 					admin_redirect($return_url);
 				}
 			}
 			foreach ($title_modes as $mode){
 				if (filter_var($mode, FILTER_VALIDATE_INT) === false || !in_array((int)$mode, array(-1, 0, 1), true)){
-					flash_message('Invalid title display mode.', 'error');
+					flash_message($lang->pages_layout_invalid_title_mode, 'error');
 					admin_redirect($return_url);
 				}
 			}
@@ -241,7 +241,7 @@ function home_save_object($data) {
 			$valid_blocks = array_map('intval',	array_column(home_fetch_all($query), 'id'));
 			foreach ($blocks as $block) {
 				if (filter_var($block, FILTER_VALIDATE_INT) === false || !in_array((int) $block, $valid_blocks, true)) {
-					flash_message('Invalid Block.', 'error');
+					flash_message($lang->pages_layout_invalid_block, 'error');
 					admin_redirect($return_url);
 				}
 			}
@@ -249,7 +249,7 @@ function home_save_object($data) {
 			foreach ($blocks as $key => $block) {
 				$assignment = (int) $block . ':' . (int) $zones[$key];
 				if (in_array($assignment, $assignments, true)) {
-					flash_message('Duplicate block assignment.', 'error');
+					flash_message($lang->pages_layout_duplicate_block, 'error');
 					admin_redirect($return_url);
 				}
 				$assignments[] = $assignment;
@@ -293,11 +293,11 @@ function home_save_object($data) {
 
 		if ($saved_layout !== $inserted_layout) {
 			$db->write_query("ROLLBACK");
-			flash_message('Layout verification failed.', 'error');
+			flash_message($lang->pages_layout_verify_failed, 'error');
 			admin_redirect($return_url);
 		}
 		$db->write_query("COMMIT");
-			flash_message('Layout successfully saved.', 'success');
+			flash_message($lang->pages_layout_saved, 'success');
 			admin_redirect($return_url);
 			break;
 		case "newblock":
@@ -306,18 +306,18 @@ function home_save_object($data) {
 			$title = isset($data['title']) ? trim($data['title']) : '';
 			$name = isset($data['name']) ? trim($data['name']) : '';
 			if ($title === '' || $name === '') {
-				flash_message('Both block title and block name are required.', 'error');
+				flash_message($lang->pages_require_block_title_name, 'error');
 				admin_redirect("index.php?module=pages/blocks&action=addblock");
 			}
 			if (!$db->table_exists('pages_blocks')) {
-				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
+				flash_message($lang->pages_missing_table, 'error');
 				admin_redirect($return_url);
 			}
 			$name_sql = $db->escape_string($name);
 			$query = $db->simple_select('pages_blocks', 'name', "name='{$name_sql}'");
 			$dup = $db->fetch_field($query, 'name');
 			if (!empty($dup)) {
-				flash_message("This block name already exists. $dup", 'error');
+				flash_message($lang->sprintf($lang->pages_duplicate_block_name, htmlspecialchars_uni($dup)), 'error');
 				admin_redirect("index.php?module=pages/blocks&action=addblock");
 			}
 			$insert_data = array(
@@ -333,34 +333,34 @@ function home_save_object($data) {
 			$db->insert_query('pages_blocks', $insert_data);
 			$id = (int) $db->insert_id();
 			if ($id < 1) {
-				flash_message('Unable to create the block.', 'error');
+				flash_message($lang->pages_create_block_failed, 'error');
 				admin_redirect("index.php?module=pages/blocks&action=addblock");
 			}
-			flash_message("{$title} saved successfully", 'success');
+			flash_message($lang->sprintf($lang->pages_object_saved, htmlspecialchars_uni($title)), 'success');
 			$redirect_url = "index.php?module=pages/blocks&action=editblock&id={$id}";
 			admin_redirect($redirect_url);
 			break;
 		case "editblock":
 			$return_url = "index.php?module=pages/blocks";
 			if ($id < 1) {
-				flash_message('Invalid block ID.', 'error');
+				flash_message($lang->pages_blocks_invalidid, 'error');
 				admin_redirect("index.php?module=pages/blocks");
 			}
 
 			if (!$db->table_exists('pages_blocks')) {
-				flash_message('Site Pages database table is missing. Please check the plugin installation.', 'error');
+				flash_message($lang->pages_missing_table, 'error');
 				admin_redirect($return_url);
 			}
 			$title = isset($data['title']) ? trim($data['title']) : '';
 
 			if ($title === '') {
-				flash_message('Block title is required.', 'error');
+				flash_message($lang->pages_require_block_title, 'error');
 				admin_redirect("index.php?module=pages/blocks&action=editblock&id={$id}");
 			}
 
 			$query = $db->simple_select('pages_blocks', 'id', "id='{$id}'");
 			if (!$db->fetch_field($query, 'id')) {
-				flash_message('Block does not exist.', 'error');
+				flash_message($lang->pages_blocks_not_found, 'error');
 				admin_redirect("index.php?module=pages/blocks");
 			}
 			$update_data = array(
@@ -373,7 +373,7 @@ function home_save_object($data) {
 				'visible' => $db->escape_string($visible)
 			);
 			$db->update_query('pages_blocks', $update_data, "id='{$id}'");
-			flash_message("{$title} saved successfully", 'success');
+			flash_message($lang->sprintf($lang->pages_object_saved, htmlspecialchars_uni($title)), 'success');
 			admin_redirect("index.php?module=pages/blocks&action=editblock&id={$id}");
 			break;
 
@@ -430,4 +430,31 @@ function home_load_codemirror() {
 		$page->extra_header .= $codemirror;
 	}
 
+}
+
+// The page editor and AJAX layout editor use the same language strings.
+function home_layout_language_js(): string {
+	global $lang;
+
+	$strings = array(
+		'zones' => array($lang->pages_blocks_zonetop, $lang->pages_blocks_zoneleft, $lang->pages_blocks_zoneright, $lang->pages_blocks_zonebottom),
+		'no_blocks' => $lang->pages_layout_no_blocks,
+		'load_error' => $lang->pages_layout_load_error,
+		'select_zone' => $lang->pages_layout_zone_first
+	);
+
+	return '<script>window.sitePagesLang = '.json_encode($strings, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE).';</script>';
+}
+
+// Return an HTML-safe onclick handler for MyBB's confirmation prompt.
+function home_delete_prompt(string $title, string $message, string $action): string {
+	global $lang;
+
+	// MyBB.prompt substitutes text into HTML with JavaScript String.replace().
+	$escape = static fn(string $value): string => str_replace(array('$', '_'), array('&#36;', '&#95;'), htmlspecialchars_uni($value));
+	$prompt = json_encode(array($escape($title), $escape($message)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+	$buttons = json_encode(array(array('title' => $escape($lang->pages_pages_yes), 'value' => true), array('title' => $escape($lang->pages_pages_no), 'value' => false)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+	$action = json_encode($action, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+	return htmlspecialchars_uni("var objectForm = this.form; MyBB.prompt($prompt, {buttons:$buttons, submit:function(e,v){if(v === true){objectForm.elements['action'].value=$action;objectForm.submit();}}}); return false;");
 }
