@@ -153,18 +153,20 @@ function home_render_page(array $page, array $zones): string {
 	$page_error = '';
 	
 	if ((int)$page['php_enabled'] === 1 && $php !== ''){
-	$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
+		$php = preg_replace('/^<\?php(?=\s|$)/i', '', $php, 1);
 
-	try {
-		//throw new \RuntimeException('Deliberate Site Pages test exception');	
-		eval($php);
+		home_set_render_error_handler("Page '{$page['title']}' (ID: {$page['id']}) - PHP");
+
+		try {
+			eval($php);
+		}
+		catch (\Throwable $e){
+			$page_error = home_page_error($page, 'PHP', $e);
+		}
+		finally {
+			restore_error_handler();
+		}
 	}
-	catch (\Throwable $e){
-	$page_error = home_page_error($page, 'PHP', $e);
-}
-	
-}
-
 $centerblocks = $page_error;
 
 if ($page_error === ''){
@@ -217,7 +219,7 @@ $template_failed = false;
 		restore_error_handler();
 	}
 	if ($template_failed){
-		error('Unable to render the Site Pages page template.');
+		error($lang->sitepages_template_error);
 	}
 
 	return $main;

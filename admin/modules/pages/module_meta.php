@@ -20,13 +20,15 @@ function pages_meta(){
 	$sub_menu = array();
 
 	$sub_menu['10'] = array(
-		'id' => 'blocks',
+		'id' => 'addblock',
+		'permission' => 'blocks',
 		'title' => $lang->pages_add_block,
 		'link' => 'index.php?module=pages/blocks&action=addblock'
 	);
 
 	$sub_menu['20'] = array(
-		'id' => 'pages',
+		'id' => 'addpage',
+		'permission' => 'pages',
 		'title' => $lang->pages_add_page,
 		'link' => 'index.php?module=pages/pages&action=addpage'
 	);
@@ -38,21 +40,25 @@ function pages_meta(){
 	);
 
 	$plugins->run_hooks('admin_pages_menu', $sub_menu);
-	foreach ($sub_menu as $key => $item){
-		if (!check_admin_permissions(array('module' => 'pages', 'action' => $item['id']), false)){
-			unset($sub_menu[$key]);
-		}
+
+// Filter the sidebar shortcuts by permission.
+foreach ($sub_menu as $key => $item){
+	$action = $item['permission'] ?? $item['id'];
+
+	if (!check_admin_permissions(array('module' => 'pages', 'action' => $action), false)){
+		unset($sub_menu[$key]);
 	}
-	// Register the Site Pages module in the Admin CP.
-	foreach (array('info', 'pages', 'blocks', 'settings') as $action){
+}
+
+// Register the module using the first permitted section.
+foreach (array('info', 'pages', 'blocks', 'settings') as $action){
 	if (check_admin_permissions(array('module' => 'pages', 'action' => $action), false)){
 		$page->add_menu_item($lang->pages_plugin, 'pages', "index.php?module=pages/{$action}", 70, $sub_menu);
 		break;
 	}
 }
-	//$page->add_menu_item($lang->pages_plugin, 'pages', 'index.php?module=pages', 70, $sub_menu);
 
-	return true;
+return true;
 }
 
 function pages_action_handler($action){

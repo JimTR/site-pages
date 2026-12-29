@@ -98,3 +98,4 @@ $l['pages_permission_overview'] = 'Can view the Site Pages overview?';
 $l['pages_permission_pages'] = 'Can manage pages and execute PHP code?';
 $l['pages_permission_blocks'] = 'Can manage blocks and execute PHP code?';
 $l['pages_permission_settings'] = 'Can manage Site Pages settings?';
+$l['pages_error_php_version'] = 'Site Pages requires PHP {1} or later. Your server is running PHP {2}.';

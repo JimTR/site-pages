@@ -92,8 +92,8 @@ function home_info() {
 	global $lang, $home_codename;
 	//$codename = str_replace('.php', '', basename(__FILE__));
 	return array(
-		"name"			=> HOME_LANG->pages_plugin,
-		"description"	=> HOME_LANG->pages_plugin_description,
+		"name"			=> $lang->pages_plugin,
+		"description"	=> $lang->pages_plugin_description,
 		"website"		=> "https://phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
@@ -115,6 +115,10 @@ function home_info() {
  */
 function home_install(){
 	try {
+		if (!HOME_PHP_SUPPORTED){
+			throw new RuntimeException($lang->sprintf($lang->pages_error_php_version, HOME_MIN_PHP, PHP_VERSION));
+		}
+
 		$db_type = rtrim(HOME_DB->type, 'i');
 
 		if (!in_array($db_type, array('mysql', 'pgsql', 'sqlite'), true)){
@@ -302,7 +306,9 @@ function home_is_installed(){
 	if (!home_has_installation()){
 		return false;
 	}
-	
+	if (!HOME_PHP_SUPPORTED){
+		return true;
+	}
 	home_recover_control_setting();
 		
 	$errors = array();
@@ -725,8 +731,6 @@ function home_update_check(){
 		$comparison = version_compare($current_version, $working_version);
 
 		if ($comparison > 0){
-			home_debug('Site Pages upgrade available.');
-
 			$page->output_alert("
 				<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
 				<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
@@ -734,12 +738,12 @@ function home_update_check(){
 				</form>", 'sitepages_upgrade_alert');
 		}
 		elseif ($comparison < 0){
-			home_debug('Site Pages downgrade detected.');
+			
 			$page->output_alert(HOME_LANG->pages_downgrade_detected);
 		}
 	}
 	catch (Throwable $e){
-		home_debug($e->getMessage());
+		
 		$page->output_alert(htmlspecialchars_uni($e->getMessage()));
 	}
 	finally {
@@ -857,16 +861,12 @@ function home_update_tables($section, $current_section){
 		$current_keys = $current_data['keys'];
 		$new_options = $table_data['options'];
 		$current_options = $current_data['options'];
-		if ($table['name'] === 'pages_blocks'){
-			home_debug("Database type: {$db_type}");
-			home_debug("Current title: ".$current_data['fields']['title']);
-			home_debug("Proposed title: ".$table_data['fields']['title']);
-		}
+		
 		if ($table_data === $current_data && $new_indexes === $current_indexes){
 			continue;
 		}
 		home_validate_column_changes($table['name'],	$current_data['fields'],	$table_data['fields']);
-		home_debug("Modified table: {$table['name']}");
+		
 		$added = array_diff_key(
 			$table_data['fields'],
 			$current_data['fields']
@@ -903,7 +903,7 @@ function home_update_tables($section, $current_section){
 			'indexes' => $new_indexes
 		);
 	}
-	home_debug($changes);
+	
 	home_validate_table_changes($changes);
 	home_apply_table_changes($changes);
 	// no return required
@@ -964,7 +964,7 @@ function home_validate_table_changes($changes){
 }
 function home_validate_column_changes($table, $current_fields, $new_fields){
 	// Validate column definition changes
-	home_debug("entering  home_validate_column_changes {$table}");
+	
 	$protected_keywords = array(
 		'UNIQUE',
 		'PRIMARY\s+KEY',
@@ -1083,7 +1083,7 @@ function home_apply_table_changes($changes){
 					throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_remove, $index, $table));
 				}
 
-				home_debug("Removed index {$index} from {$table}");
+				
 			}
 		}
 
@@ -1104,7 +1104,7 @@ function home_apply_table_changes($changes){
 						HOME_DB->drop_column($table, $field);
 						break;
 				}
-				home_debug("Removed column {$field} from {$table}");
+				
 			}
 		}
 
@@ -1134,7 +1134,7 @@ function home_apply_table_changes($changes){
 		foreach ($change['added'] as $field => $definition){
 			if (!HOME_DB->field_exists($field, $table)){
 				HOME_DB->add_column($table, $field, $definition);
-				home_debug("Added column {$field} to {$table}");
+				
 			}
 		}
 		if (in_array(HOME_DB->type, array('mysql', 'mysqli'), true)){
@@ -1153,7 +1153,7 @@ function home_apply_table_changes($changes){
 
 			if (!home_index_exists($table, $index)){
 				HOME_DB->write_query($index_sql);
-				home_debug("Added index {$index} to {$table}");
+				
 			}
 		}
 	}
@@ -1261,9 +1261,10 @@ function home_save_migration_status(int $resource_id, array $status): void {
  ***********************************************************************/
 
 function home_has_installation(){
-	$query = HOME_DB->simple_select('settings', 'sid', "name='home_disable'");
-	$sid = (int) HOME_DB->fetch_field($query, 'sid');
-	HOME_DB->free_result($query);
+	global $db;
+	$query = $db->simple_select('settings', 'sid', "name='home_disable'");
+	$sid = (int) $db->fetch_field($query, 'sid');
+	$db->free_result($query);
 
 	if ($sid){
 		return true;
@@ -1278,12 +1279,12 @@ function home_has_installation(){
 	);
 
 	foreach ($tables as $table){
-		if (HOME_DB->table_exists($table)){
-			home_debug("Installation detected: {$table} exists.");
+		if ($db->table_exists($table)){
+			
 			return true;
 		}
 	}
-	home_debug('No existing installation detected.');
+
 	return false;
 }
 
@@ -1341,7 +1342,7 @@ function home_set_damage_state(bool $damaged): int {
 }
 function home_install_failure(array $errors, int $state){
 	//
-	home_debug($errors);
+	
 	$content = '<p style="color:#C00;text-align:center;"><b>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_description).'</b></p>';
 		if(isset($errors['missing_tables'])){
 			$content .= '<p><strong>'.htmlspecialchars_uni(HOME_LANG->pages_integrity_missing_tables).'</strong></p><ul>';
@@ -1623,7 +1624,7 @@ function home_sqlite_rebuild_table($table, $change){
 	static $calls = 0;
 	$calls++;
 
-home_debug("SQLite rebuild called {$calls} times for {$table}");
+
 	$indexes = $change['indexes'];
 	$schema = $change['table_data'];
 	$definitions = array();
@@ -1645,7 +1646,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 		if (HOME_DB->table_exists($table.'_rebuild')){
 			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_replacement_exists, $replacement_table));
 		}
-		home_debug("Creating replacement table: {$replacement_table}");
+		
 		HOME_DB->db->query("BEGIN IMMEDIATE")->closeCursor();
 		$transaction = true;
 		$sql = 'CREATE TABLE ' . $quote . $replacement_table . $quote .
@@ -1656,7 +1657,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 		$sql .= ';';
 		// Create replacement table.
 		HOME_DB->db->query($sql)->closeCursor();
-		home_debug("Replacement table successfully created");
+	
 		
 		
 		// Copy existing data.
@@ -1704,7 +1705,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_record_count, $table));
 		}
 
-		home_debug("Verified {$replacement_count} records in {$replacement_table}");
+		
 		//throw new RuntimeException("Record count verification passed");
 		
 		// Drop the original table.
@@ -1715,7 +1716,7 @@ home_debug("SQLite rebuild called {$calls} times for {$table}");
 		$query->closeCursor();
 		$sql = 'DROP TABLE '.$quote.$original_table.$quote;
 		HOME_DB->db->query($sql)->closeCursor();
-		home_debug("Dropped original table: {$original_table}");
+		
 // Rename the replacement table.
 		$sql = 'ALTER TABLE '.$quote.$replacement_table.$quote.
 		' RENAME TO '.$quote.$original_table.$quote;
@@ -1743,11 +1744,10 @@ if ($original_sequence !== false){
 
 	HOME_DB->db->query($sql)->closeCursor();
 }
-		home_debug("Renamed replacement table to {$original_table}");
-		home_debug(print_r($indexes, true));
+		
 		foreach ($indexes as $index_sql){
 			HOME_DB->db->query($index_sql)->closeCursor();
-			home_debug("Created index: {$index_sql}");
+		
 		}
 		// Verify the restored AUTOINCREMENT sequence.
 	if ($original_sequence !== false){
@@ -1762,7 +1762,7 @@ if ($original_sequence !== false){
 			throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_sequence, $table));
 		}
 
-		home_debug("Verified AUTOINCREMENT sequence: {$restored_sequence}");
+		
 	}
 		// Rename replacement table.
 
@@ -1774,11 +1774,11 @@ if ($original_sequence !== false){
 		$transaction = false;
 
 	} catch (Throwable $e){
-		home_debug("SQLite rebuild exception: ".$e->getMessage());
+		
 		if ($transaction){
-			home_debug("Rolling back SQLite transaction");
+			
 			HOME_DB->db->query("ROLLBACK")->closeCursor();
-			home_debug("SQLite rollback completed");
+			
 		}
 
 		throw $e;
@@ -1802,7 +1802,7 @@ function home_mysql_apply_keys($table, $change, $type){
 						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_remove, $index_name, $table));
 					}
 
-					home_debug("Removed key {$index_name} from {$table}");
+					
 				}
 			}
 			break;
@@ -1821,7 +1821,7 @@ function home_mysql_apply_keys($table, $change, $type){
 						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_add, $index_name, $table));
 					}
 
-				home_debug("Added key {$index_name} to {$table}");
+				
 				}
 			}
 			break;
@@ -1846,7 +1846,7 @@ function home_pgsql_apply_keys($table, $change, $type){
 					if (home_pgsql_constraint_exists($table, $constraint_name)){
 						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_remove, $constraint_name, $table));
 					}
-					home_debug("Removed key {$constraint_name} from {$table}");
+					
 				}
 			}
 			break;
@@ -1864,7 +1864,7 @@ function home_pgsql_apply_keys($table, $change, $type){
 					if (!home_pgsql_constraint_exists($table, $constraint_name)){
 						throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_schema_index_key_add, $constraint_name, $table));
 					}
-					home_debug("added key {$constraint_name} to {$table}");
+					
 				}
 			}
 			break;
@@ -2034,10 +2034,6 @@ function home_online_activity(&$pluginargs) {
 			$pluginargs['location_name'] = $lang->sprintf($lang->sitepages_viewing_page, $link);
 		} 
 		else {
-
-			if (!isset($lang->viewing_home)) {
-				$lang->viewing_home = "Viewing <a href=\"home.php\">Home</a>";
-			}
 			$link = '<a href="home.php">'.$lang->sitepages_home.'</a>';
 			$pluginargs['location_name'] = $lang->sprintf($lang->sitepages_viewing_home, $link);
 		}
