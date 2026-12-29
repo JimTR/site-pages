@@ -222,3 +222,6 @@ input.sp-setting-numeric {
 #current_blocks {
 	min-width: 135px;
 }
+#sitepages_upgrade_alert {
+	background-position-y: center;
+}

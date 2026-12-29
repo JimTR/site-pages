@@ -45,8 +45,8 @@ function home_view_tab_overview($sub_tabs) {
 
 	$query = $db->simple_select("pages_layout", "COUNT(id) AS numassignments", "zone='3'");
 	$bottomblocksnum = (int)$db->fetch_field($query, "numassignments");
-	$query = $db->simple_select("pages_pages", "COUNT(id) AS numpages", "show_blocks='1'");
-	$numblockpages = (int)$db->fetch_field($query, "numpages");
+	$query = $db->simple_select('pages_layout', 'COUNT(DISTINCT page_id) AS numpages');
+	$numblockpages = (int)$db->fetch_field($query, 'numpages');
 	$query = $db->simple_select("pages_pages", "COUNT(id) AS numpages", "php_enabled='1'");
 	$numphppages = (int)$db->fetch_field($query, "numpages");
 	$numdisabledpages = $numpages - $numenabledpages;
@@ -63,8 +63,18 @@ function home_view_tab_overview($sub_tabs) {
 	$numblockpages = my_number_format($numblockpages);
 	$numphppages = my_number_format($numphppages);
 	$numdisabledpages = my_number_format($numdisabledpages);
+	$blocks_label = $lang->pages_blocksnum;
+	$pages_label = $lang->pages_page_management;
+
+	if (check_admin_permissions(array('module' => 'pages', 'action' => 'blocks'), false)){
+		$blocks_label = "<a href='index.php?module=pages/blocks'>{$blocks_label}</a>";
+	}
+
+if (check_admin_permissions(array('module' => 'pages', 'action' => 'pages'), false)){
+	$pages_label = "<a href='index.php?module=pages/pages'>{$pages_label}</a>";
+}
 	$table = new Table();
-	$table->construct_cell("<a href='index.php?module=pages/blocks'>{$lang->pages_blocksnum}</a>", array('width' => '25%'));
+	$table->construct_cell($blocks_label, array('width' => '25%'));
 	$table->construct_cell("{$blocksnum}", array('colspan' => 3));
 	$table->construct_row();
 	$table->construct_cell("<strong>{$lang->pages_activeblocksnum}</strong>", array('width' => '25%'));
@@ -90,18 +100,20 @@ function home_view_tab_overview($sub_tabs) {
 	$query = $db->simple_select("pages_pages", "title", "is_default='1'", array("limit" => 1));
 
 	$default_page = $db->fetch_field($query, "title");
-	$table->construct_cell("<strong>{$lang->pages_home_page_menu}</strong>", array('width' => '25%'));
-	$table->construct_cell(htmlspecialchars_uni($default_page ?: $lang->pages_none), array('colspan' => 3));
+	$table->construct_cell($pages_label, array('width' => '25%'));
+	$table->construct_cell("{$numpages}", array('colspan' => 3));
 	$table->construct_row();
-	$table->construct_cell("<a href='index.php?module=pages/pages'>{$lang->pages_page_management}</a>", array('width' => '25%'));
-	$table->construct_cell("{$numpages}", array('width' => '25%'));
+
 	$table->construct_cell("<strong>{$lang->pages_enabled_pages}</strong>", array('width' => '25%'));
 	$table->construct_cell("{$numenabledpages}", array('width' => '25%'));
-	$table->construct_row();
 	$table->construct_cell("<strong>{$lang->pages_disabled_pages}</strong>", array('width' => '25%'));
 	$table->construct_cell("{$numdisabledpages}", array('width' => '25%'));
-	$table->construct_cell("<strong>{$lang->pages_php_pages}</strong>", array('width' => '25%'));
-	$table->construct_cell("{$numphppages}", array('width' => '25%'));
+	$table->construct_row();
+
+	$table->construct_cell("<strong>{$lang->pages_home_page_menu}</strong>");
+	$table->construct_cell(htmlspecialchars_uni($default_page ?: $lang->pages_none));
+	$table->construct_cell("<strong>{$lang->pages_php_pages}</strong>");
+	$table->construct_cell("{$numphppages}");
 	$table->construct_row();
 	$table->construct_cell("<strong>{$lang->pages_block_pages}</strong>", array('width' => '25%'));
 	$table->construct_cell("{$numblockpages}", array('width' => '25%'));

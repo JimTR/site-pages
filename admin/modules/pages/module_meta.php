@@ -20,13 +20,13 @@ function pages_meta(){
 	$sub_menu = array();
 
 	$sub_menu['10'] = array(
-		'id' => 'block',
+		'id' => 'blocks',
 		'title' => $lang->pages_add_block,
 		'link' => 'index.php?module=pages/blocks&action=addblock'
 	);
 
 	$sub_menu['20'] = array(
-		'id' => 'page',
+		'id' => 'pages',
 		'title' => $lang->pages_add_page,
 		'link' => 'index.php?module=pages/pages&action=addpage'
 	);
@@ -38,9 +38,19 @@ function pages_meta(){
 	);
 
 	$plugins->run_hooks('admin_pages_menu', $sub_menu);
-
+	foreach ($sub_menu as $key => $item){
+		if (!check_admin_permissions(array('module' => 'pages', 'action' => $item['id']), false)){
+			unset($sub_menu[$key]);
+		}
+	}
 	// Register the Site Pages module in the Admin CP.
-	$page->add_menu_item($lang->pages_plugin, 'pages', 'index.php?module=pages', 70, $sub_menu);
+	foreach (array('info', 'pages', 'blocks', 'settings') as $action){
+	if (check_admin_permissions(array('module' => 'pages', 'action' => $action), false)){
+		$page->add_menu_item($lang->pages_plugin, 'pages', "index.php?module=pages/{$action}", 70, $sub_menu);
+		break;
+	}
+}
+	//$page->add_menu_item($lang->pages_plugin, 'pages', 'index.php?module=pages', 70, $sub_menu);
 
 	return true;
 }
@@ -75,7 +85,11 @@ function pages_action_handler($action){
 	if (!isset($actions[$action])) {
 		$action = 'info';
 	}
+	$page->active_action = $actions[$action]['active'];
 
+	if (!check_admin_permissions(array('module' => 'pages', 'action' => $page->active_action), false) || !check_admin_permissions(array('module' => 'style', 'action' => 'templates'), false)){
+		return $actions[$action]['file'];
+	}
 	// Get the Site Pages template group ID.
 	$query = $db->simple_select('templategroups', 'gid', "prefix='sitepages'");
 
@@ -131,4 +145,18 @@ function pages_action_handler($action){
 
 	return $actions[$action]['file'];
 }
-?>
+
+function pages_admin_permissions(){
+	global $lang, $plugins;
+
+	$admin_permissions = array(
+		'info' => $lang->pages_permission_overview,
+		'pages' => $lang->pages_permission_pages,
+		'blocks' => $lang->pages_permission_blocks,
+		'settings' => $lang->pages_permission_settings
+	);
+
+	$admin_permissions = $plugins->run_hooks('admin_pages_permissions', $admin_permissions);
+
+	return array('name' => $lang->pages_plugin, 'permissions' => $admin_permissions, 'disporder' => 70);
+}

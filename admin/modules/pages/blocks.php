@@ -362,7 +362,7 @@ function home_action_block_form(int $id = 0) {
 	$form_container->output_row("","","$html_content $php_field");
 	$form_container->end();
 	//$reset_url = "index.php?module=portal/blocks&amp;action=reset&amp;id={$block_data['id']}"; // needs changing
-	$buttons[] = $form->generate_submit_button($heading); // conditional
+	$buttons[] = $form->generate_submit_button($is_new ? $lang->pages_blocks_addblock : $lang->pages_save_block); // conditional
 	//$buttons[] = "<a href=\"{$reset_url}\" title='reset the current block to default'><input type=\"button\" class='submit_button' value=\"Reset Block Code \" /></a>"; // don't think we need this
 	$form->output_submit_wrapper($buttons);
 	$form->end();

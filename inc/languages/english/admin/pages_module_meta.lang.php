@@ -94,3 +94,7 @@ $l['pages_error_migration_status_invalid'] = 'Site Pages: Invalid migration inst
 $l['pages_error_migration_version_invalid'] = 'Site Pages: Invalid migration installation version.';
 $l['pages_error_migration_function_missing'] = 'Migration {1}: Function {2} does not exist.';
 $l['pages_error_migration_failed'] = 'Migration {1} failed.';
+$l['pages_permission_overview'] = 'Can view the Site Pages overview?';
+$l['pages_permission_pages'] = 'Can manage pages and execute PHP code?';
+$l['pages_permission_blocks'] = 'Can manage blocks and execute PHP code?';
+$l['pages_permission_settings'] = 'Can manage Site Pages settings?';

@@ -22,10 +22,10 @@ function home_module_init(): array {
 		$lang->load('pages_info');
 	}
 
-	$page->add_breadcrumb_item($lang->pages_plugin, 'index.php?module=pages/info');
-	$plugins->run_hooks('admin_pages_info_begin');
+	//$page->add_breadcrumb_item($lang->pages_plugin, 'index.php?module=pages/info');
+	//$plugins->run_hooks('admin_pages_info_begin');
 
-	return array(
+	$sub_tabs = array(
 		'pages_info' => array(
 			'title' => $lang->pages_overview,
 			'link' => 'index.php?module=pages/info',
@@ -47,6 +47,23 @@ function home_module_init(): array {
 			'description' => $lang->pages_settings_info
 		)
 	);
+	foreach ($sub_tabs as $key => $tab){
+		$action = $key === 'pages_info' ? 'info' : $key;
+
+		if (!check_admin_permissions(array('module' => 'pages', 'action' => $action), false)){
+			unset($sub_tabs[$key]);
+		}
+	}
+
+	$first_tab = reset($sub_tabs);
+
+	if ($first_tab !== false){
+		$page->add_breadcrumb_item($lang->pages_plugin, $first_tab['link']);
+	}
+
+	$plugins->run_hooks('admin_pages_info_begin');
+
+	return $sub_tabs;
 }
 
 // A valid post key alone is not sufficient: changes must be submitted by POST.

@@ -731,7 +731,7 @@ function home_update_check(){
 				<form method='post' action='index.php?module=config-plugins&amp;action=update_home'>
 				<input type='hidden' name='my_post_key' value='".HOME_MYBB->post_code."'>
 				<label for='update'>".HOME_LANG->pages_upgrade_available."&nbsp;&nbsp;</label><input type='submit' class='submit_button' id='update' value=\"".htmlspecialchars_uni(HOME_LANG->pages_update_now)."\">
-				</form>");
+				</form>", 'sitepages_upgrade_alert');
 		}
 		elseif ($comparison < 0){
 			home_debug('Site Pages downgrade detected.');
