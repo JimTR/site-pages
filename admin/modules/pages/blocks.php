@@ -318,10 +318,10 @@ function home_action_block_form(int $id = 0) {
 	$form = new Form("index.php?module=pages/blocks&action={$form_action}", "post");
 	$name = "<span style='padding-right:7%;'><b>{$lang->pages_block_name}</b></span>";
 	$name .= $is_new ? $form->generate_text_box('name', $block_data['name'], array('id' => 'name','class' => 'name-input')) : htmlspecialchars_uni($block_data['name']);
-	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_block_html_markup}</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_block_html_markup_desc}</div>" . $form->generate_text_area('content', $block_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
+	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_block_html_markup}</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_block_html_markup_desc}</div>" . home_generate_code_text_area($form, 'content', $block_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
-	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_php_enabled}</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_php_desc}</div>".$form->generate_text_area('block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
+	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_php_enabled}</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_php_desc}</div>".home_generate_code_text_area($form, 'block', $block_data['block'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
 	echo $form->generate_hidden_field('my_post_key', $mybb->post_code);
 	echo $form->generate_hidden_field('return_url',$_SERVER['QUERY_STRING']);
 	echo $form->generate_hidden_field('do',$do);

@@ -475,3 +475,7 @@ function home_delete_prompt(string $title, string $message, string $action): str
 
 	return htmlspecialchars_uni("var objectForm = this.form; MyBB.prompt($prompt, {buttons:$buttons, submit:function(e,v){if(v === true){objectForm.elements['action'].value=$action;objectForm.submit();}}}); return false;");
 }
+
+function home_generate_code_text_area($form, $name, $value, $options = array()){
+	return preg_replace('/&#([0-9]+);/', '&amp;#$1;', $form->generate_text_area($name, $value, $options));
+}
