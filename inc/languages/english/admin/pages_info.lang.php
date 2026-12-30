@@ -137,3 +137,4 @@ $l['pages_setting_home_default_left_width_description'] = 'Default left block wi
 $l['pages_setting_home_default_right_width_title'] = 'Default Right Block Width';
 $l['pages_setting_home_default_right_width_description'] = 'Default right block width in pixels.';
 $l['pages_save_block'] = 'Save Block';
+$l['pages_require_page_title'] = 'A page title is required.';

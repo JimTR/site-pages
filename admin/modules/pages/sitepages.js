@@ -355,3 +355,6 @@ jQuery(document).on('change', 'input[name="block_title_mode"]', function(){
 		placement.attr('data-title-mode', this.value);
 	}
 });
+function home_close_failure_modal(){
+	jQuery('#install_failure_modal').hide();
+}

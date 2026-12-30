@@ -179,9 +179,14 @@ function home_save_object($data) {
 
 		case "savepage":
 			$return_url = "index.php?module=pages/pages&action=editpage&id={$id}";
+			$title = trim($data['title'] ?? '');
+
+			if ($title === ''){
+				flash_message($lang->pages_require_page_title, 'error');
+				admin_redirect($return_url);
+			}
 			$update_data = array(
-				'name'        => $db->escape_string($data['name']),
-				'title'       => $db->escape_string($data['title']),
+				'title' => $db->escape_string($title),
 				'content'     => $db->escape_string($data['content']),
 				'php'         => $db->escape_string($data['php']),
 				'enabled'     => (int) $data['enabled'],

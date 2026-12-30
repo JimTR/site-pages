@@ -764,6 +764,9 @@ function home_update_check(){
 	}
 }
 function home_update(){
+	if (!HOME_PHP_SUPPORTED){
+		return;
+	}
 	if (HOME_MYBB->get_input('action') != 'update_home'){
 		return;
 	}
@@ -1939,6 +1942,9 @@ function home_generate_modal($title, $content, $close_function){
 
 function home_mangle_nav() {
 	global $mybb, $navbits, $home_codename;
+	if (!HOME_PHP_SUPPORTED){
+		return;
+	}
 	 $settings = home_get_settings();
 	 if(home_is_navman_active() ||  $settings['home_mangle_breadcrumb'] == 0 ) {
 		  return;

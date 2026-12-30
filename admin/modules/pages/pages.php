@@ -187,7 +187,7 @@ function home_action_page_form(int $id = 0){
 			'enabled'     => 1,
 			'php_enabled' => 0,
 			'show_blocks' => 0,
-			'visible'     => '1,2,3,5,6,7',
+			'visible'     => '1,2,3,4,5,6,7',
 			'is_default'  => 0,
 			'left_width' => 0,
 			'right_width' => 0
@@ -266,14 +266,17 @@ function home_action_page_form(int $id = 0){
 	echo  $form->generate_hidden_field('id',$id); // this will be 0 on add
 	$form_container = new FormContainer($page_title);
 	$title_field = "<div class='label'>{$lang->pages_pages_title} <em class='red'>*</em></div><div class='control'>" . $form->generate_text_box('title', $page_data['title'], array('id' => 'title', 'style'=>'width:90%;')) . "</div>";
-	$slug_field = "<span class='label'>{$lang->pages_pages_name} <em class='red'>*</em></span><div class='control'>" . $form->generate_text_box('name', $page_data['name'], array('id' => 'name', 'style'=>'width:60%;')) . "</div>";
+	$slug_field = '';
+	if ($is_new){
+		$slug_field = "<div style='float:left;width:20%'><span class='label'>{$lang->pages_pages_name} <em class='red'>*</em></span><div class='control'>".$form->generate_text_box('name', $page_data['name'], array('id' => 'name', 'style'=>'width:60%;'))."</div></div>";
+	}
 	$enabled_field = "<span class='label-option'>{$lang->pages_pages_isenabled}</span><div class='control-option'>" . $form->generate_radio_button('enabled', '1', $lang->pages_pages_yes, array('checked' => $enabled_yes)) . "" . $form->generate_radio_button('enabled', '0', $lang->pages_pages_no, array('checked' => $enabled_no)) . "</div>";
 	$default_field = "<span class='label-option'>{$lang->pages_default}</span><div class='control-option'>" . $form->generate_radio_button('is_default', '1', $lang->pages_pages_yes, array('checked' => $default_yes)) . "" . $form->generate_radio_button('is_default', '0', $lang->pages_pages_no, array('checked' => $default_no)) . "</div>";
 	$left_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>{$lang->pages_left_block}</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('left_width', (int)$page_data['left_width'],$width_options)."</div>";
 	$right_width = "<span style='float:left;padding-left:5%;font-weight:bold;'>{$lang->pages_right_block}</span><div style='float:left;margin-top:-1%;padding-left:2%;'>".$form->generate_numeric_field('right_width', (int)$page_data['right_width'],$width_options)."</div>";
 	$php_enabled_field = $form->generate_radio_button('php_enabled', '1', $lang->pages_pages_yes, array('checked' => $php_yes));
 	$php_enabled_field .= $form->generate_radio_button('php_enabled', '0', $lang->pages_pages_no, array('checked' => $php_no));
-	$form_container->output_row("", "", "<div style='float:left;width:20%'>$title_field</div><div style='float:left;width:20%'>$slug_field</div><div style='float:left;width:15%'>$enabled_field</div><div style='float:left;width:15%'>$default_field</div><div style='float:left;width:15%'>$visible_field</div>", '');
+	$form_container->output_row("", "", "<div style='float:left;width:20%'>$title_field</div>$slug_field<div style='float:left;width:15%'>$enabled_field</div><div style='float:left;width:15%'>$default_field</div><div style='float:left;width:15%'>$visible_field</div>", '');
 	$form_container->output_row("","","<div style='float:left;font-weight:bold;'>{$lang->pages_block_widths}</div><div style='float:left;width:50%;'>$left_width $right_width<span style='padding-left:4%;'>{$lang->pages_block_widths_desc}</span></div>");
 	$html_content = "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_html_markup}</b><div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_html_markup_desc}</div>" . home_generate_code_text_area($form,'content', $page_data['content'], array('id' => 'page_html', 'style' => 'width: 90%; height: 250px;'))."</div>";
 	$php_field =  "<div style='width:50%;float:left;box-sizing:border-box;padding-right:8px;'><b>{$lang->pages_php_enabled}</b>$php_enabled_field<div style='font-weight:normal; font-size: 11px; color:#555; padding-bottom:4px;'>{$lang->pages_php_desc}</div>".home_generate_code_text_area($form, 'php', $page_data['php'], array('id' => 'page_php','style' => 'width: 90%; height: 250px;'))."</div>";
