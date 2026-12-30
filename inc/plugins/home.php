@@ -90,14 +90,18 @@ $plugins->add_hook('pre_parse_page', 'home_mangle_nav');
  */
 function home_info() {
 	global $lang, $home_codename;
+	$description = $lang->pages_plugin_description;
+	if (!HOME_PHP_SUPPORTED){
+		$description .= '<br /><strong>'.htmlspecialchars_uni($lang->sprintf($lang->pages_error_php_version, HOME_MIN_PHP, PHP_VERSION)).'</strong>';
+	}
 	//$codename = str_replace('.php', '', basename(__FILE__));
 	return array(
 		"name"			=> $lang->pages_plugin,
-		"description"	=> $lang->pages_plugin_description,
-		"website"		=> "https://phporyx.co.uk",
+		"description"	=> $description,
+		"website"		=> "https://site-pages.phporyx.co.uk",
 		"author"			=> 'JimR',
 		"authorsite"	=> "https://community.mybb.com/user-37677.html",
-		"version"		=> '1.06.4',
+		"version"		=> '1.0.0',
 		"guid" 			=> '',
 		"codename"	=> $home_codename,
 		"compatibility" => '18*'
@@ -114,6 +118,7 @@ function home_info() {
  * 
  */
 function home_install(){
+	global $lang;
 	try {
 		if (!HOME_PHP_SUPPORTED){
 			throw new RuntimeException($lang->sprintf($lang->pages_error_php_version, HOME_MIN_PHP, PHP_VERSION));
@@ -345,40 +350,45 @@ function home_is_installed(){
 	return true;
 }
 function home_activate(){
-	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
-	$state &= ~HOME_DISABLED;
-	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-	rebuild_settings();
+        global $mybb,$db,$lang;
+        if (!HOME_PHP_SUPPORTED){
+                flash_message($lang->sprintf($lang->pages_error_php_version, HOME_MIN_PHP, PHP_VERSION), 'error');
+                admin_redirect('index.php?module=config-plugins');
+        }
+        $state = (int)($mybb->settings['home_disable'] ?? 0);
+        $state &= ~HOME_DISABLED;
+        $db->update_query('settings', array('value' => $state), "name='home_disable'");
+        rebuild_settings();
 }
 
 
 function home_deactivate() {
-	if (!empty(HOME_MYBB->input['uninstall'])) {
-		return;
-	}
-	home_load_acp_assets();
-	$state = (int)(HOME_MYBB->settings['home_disable'] ?? 0);
-	$state |= HOME_DISABLED;
-	HOME_DB->update_query('settings', array('value' => $state), "name='home_disable'");
-	//HOME_DB->delete_query('settinggroups', "name='home'");
-	rebuild_settings();
-
+        global $mybb,$db;
+        if (!empty($mybb->input['uninstall'])) {
+                return;
+        }
+        home_load_acp_assets();
+        $state = (int)($mybb->settings['home_disable'] ?? 0);
+        $state |= HOME_DISABLED;
+        $db->update_query('settings', array('value' => $state), "name='home_disable'");
+		rebuild_settings();
 }
 
 function home_uninstall(){
-	global $page;
+	global $page, $db, $mybb, $lang, $cache;
+	
 
-	if (HOME_MYBB->request_method != 'post'){
-		$page->output_confirm_action('index.php?module=config-plugins&action=deactivate&uninstall=1&plugin=home', HOME_LANG->home_uninstall_message, HOME_LANG->home_uninstall);
+	if ($mybb->request_method != 'post'){
+		$page->output_confirm_action('index.php?module=config-plugins&action=deactivate&uninstall=1&plugin=home', $lang->home_uninstall_message, $lang->home_uninstall);
 	}
 
-	if (isset(HOME_MYBB->input['no'])){
+	if (isset($mybb->input['no'])){
 		admin_redirect('index.php?module=config-plugins');
 	}
 
 	// Verify the form submission.
-	if (!verify_post_check(HOME_MYBB->get_input('my_post_key'))){
-		flash_message(HOME_LANG->pages_security_failed, 'error');
+	if (!verify_post_check($mybb->get_input('my_post_key'))){
+		flash_message($lang->pages_security_failed, 'error');
 		admin_redirect('index.php?module=config-plugins');
 		return;
 	}
@@ -390,7 +400,7 @@ function home_uninstall(){
 
 		foreach ($required_sections as $section){
 			if (!isset($data[$section]) || !is_array($data[$section])){
-				throw new RuntimeException(HOME_LANG->sprintf(HOME_LANG->pages_error_resource_section_invalid, $section));
+				throw new RuntimeException($lang->sprintf($lang->pages_error_resource_section_invalid, $section));
 			}
 		}
 	}
@@ -408,10 +418,10 @@ function home_uninstall(){
 			continue;
 		}
 
-		$name = HOME_DB->escape_string($css['name']);
-		$query = HOME_DB->simple_select('themestylesheets', 'sid, tid, cachefile', "tid='1' AND name='{$name}'");
+		$name = $db->escape_string($css['name']);
+		$query = $db->simple_select('themestylesheets', 'sid, tid, cachefile', "tid='1' AND name='{$name}'");
 
-		while ($stylesheet = HOME_DB->fetch_array($query)){
+		while ($stylesheet = $db->fetch_array($query)){
 			$sid = (int)$stylesheet['sid'];
 			$tid = (int)$stylesheet['tid'];
 			$cachefile = $stylesheet['cachefile'];
@@ -421,10 +431,10 @@ function home_uninstall(){
 				@unlink(MYBB_ROOT . "cache/themes/{$tid}_{$cachefile}");
 			}
 
-			HOME_DB->delete_query('themestylesheets', "sid='{$sid}'");
+			$db->delete_query('themestylesheets', "sid='{$sid}'");
 		}
 
-		HOME_DB->free_result($query);
+		$db->free_result($query);
 	}
 
 	// Refresh Master Style and child theme stylesheet lists.
@@ -434,18 +444,18 @@ function home_uninstall(){
 	home_close_cursors();
 
 	foreach ($data['tables'] as $table){
-		if (!empty($table['name']) && HOME_DB->table_exists($table['name'])){
-			HOME_DB->drop_table($table['name']);
+		if (!empty($table['name']) && $db->table_exists($table['name'])){
+			$db->drop_table($table['name']);
 		}
 	}
 
 	// Remove Site Pages templates and template group.
-	HOME_DB->delete_query('templates', "title LIKE 'sitepages!_%' ESCAPE '!'");
-	HOME_DB->delete_query('templategroups', "prefix='sitepages'");
+	$db->delete_query('templates', "title LIKE 'sitepages!_%' ESCAPE '!'");
+	$db->delete_query('templategroups', "prefix='sitepages'");
 
 	// Remove Site Pages control setting.
-	HOME_DB->delete_query('settings', "name='home_disable'");
-	HOME_CACHE->delete('sitepages_settings');
+	$db->delete_query('settings', "name='home_disable'");
+	$cache->delete('sitepages_settings');
 	rebuild_settings();
 		// Remove plugin files and directories.
 	/*
@@ -458,7 +468,8 @@ function home_uninstall(){
 	home_recursive_rmdir($module_path);
 	home_recursive_rmdir($resource_path);
 
-	// Remove main plugin file.
+	// Remove main plugin files.
+	unlink("$root_dir/home.php");
 	unlink("{$root_dir}inc/plugins/home.php");
 	*/
 }
@@ -705,7 +716,7 @@ function home_get_settings($rebuild = false){
  ***********************************************************************/
 
 function home_update_check(){
-	global $page;
+	global $page, $mybb;
 
 	$lock = false;
 
